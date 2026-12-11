@@ -61,3 +61,15 @@ class TestResolveModelIdForEngine:
 
     def test_non_mlx_engine_is_unchanged(self) -> None:
         assert resolve_model_id_for_engine("qwen3.5:4b", "ollama") == "qwen3.5:4b"
+
+
+def test_korean_models_declare_license():
+    korean = [
+        spec
+        for spec in BUILTIN_MODELS
+        if isinstance(spec.metadata.get("languages"), list)
+        and "ko" in spec.metadata["languages"]
+    ]
+    assert len(korean) >= 4
+    for spec in korean:
+        assert spec.metadata.get("license"), spec.model_id

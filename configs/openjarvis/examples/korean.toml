@@ -1,0 +1,74 @@
+# 한국어 비서 — Korean-first assistant (chat, voice, morning briefing)
+# Copy to ~/.openjarvis/config.toml, or run: jarvis init --preset korean --force
+#
+# Requirements:
+#   - Default model: EXAONE 4.0 32B (LG AI Research), the strongest local
+#     Korean model here. Non-commercial license (EXAONE AI Model License
+#     1.2 - NC). Q4_K_M needs about 20 GB of GPU memory. Served by llama.cpp
+#     (b5932 or newer):
+#       huggingface-cli download LGAI-EXAONE/EXAONE-4.0-32B-GGUF \
+#         --include "EXAONE-4.0-32B-Q4_K_M.gguf" --local-dir .
+#       huggingface-cli download LGAI-EXAONE/EXAONE-4.0-32B \
+#         --include "chat_template.jinja" --local-dir .
+#       llama-server -m EXAONE-4.0-32B-Q4_K_M.gguf -c 32768 -fa -ngl 65 \
+#         --jinja --chat-template-file chat_template.jinja --port 8080 \
+#         -a LGAI-EXAONE/EXAONE-4.0-32B
+#   - Voice output: MeloTTS for local Korean speech
+#       pip install git+https://github.com/myshell-ai/MeloTTS.git
+#       python -m unidic download
+#     Without it, voice falls back to OpenAI / ElevenLabs / Cartesia if
+#     configured. Kokoro is skipped for Korean (it has no Korean voice).
+#
+# Usage:
+#   jarvis chat                  # 한국어로 대화
+#   jarvis chat --voice          # 음성 대화
+#   jarvis digest --fresh        # 한국어 모닝 브리핑
+
+[engine]
+default = "llamacpp"
+
+[engine.llamacpp]
+host = "http://localhost:8080"
+
+[intelligence]
+default_model = "LGAI-EXAONE/EXAONE-4.0-32B"
+# Lighter machines (about 2 GB): EXAONE 4.0 1.2B. Download
+# LGAI-EXAONE/EXAONE-4.0-1.2B-GGUF and serve it the same way, then:
+# default_model = "LGAI-EXAONE/EXAONE-4.0-1.2B"
+# Other Korean-specialized models (check each license):
+#   kakaocorp/kanana-2-3b-instruct
+#   naver-hyperclovax/HyperCLOVAX-SEED-Text-Instruct-1.5B
+# Ollama alternative without llama.cpp: set [engine] default = "ollama" and
+# default_model = "qwen3.5:9b" (Apache 2.0, good Korean quality).
+
+[agent]
+default_agent = "simple"
+
+[system_prompt]
+language = "ko"                     # 한국어 응답, 해요체, 관용구·구어체 이해 지침
+timezone = "Asia/Seoul"
+
+[speech]
+language = "ko"                     # Whisper에 한국어 고정 (자동 감지보다 정확)
+model = "large-v3-turbo"            # base/small은 한국어 인식률이 낮음
+tts_backend = "melo"
+voice_id = "KR"
+
+[digest]
+enabled = false                     # true로 바꾸면 매일 아침 브리핑
+language = "ko"
+timezone = "Asia/Seoul"
+persona = "jarvis"                  # 한국어 모드에서는 jarvis_ko 페르소나 사용
+honorific = ""                      # 예: "대표님". 비우면 호칭 없이 정중하게
+tts_backend = "melo"
+voice_id = "KR"
+sections = ["messages", "calendar", "world"]
+
+[digest.messages]
+sources = ["gmail"]
+
+[digest.calendar]
+sources = ["gcalendar"]
+
+[digest.world]
+sources = ["news_rss"]

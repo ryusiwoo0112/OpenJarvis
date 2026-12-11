@@ -146,7 +146,9 @@ class VoiceSession:
 
             preferred, _, _ = self.get_voice_preferences()
             self._tts_backend = get_tts_backend(
-                preferred, attempted=self._tts_attempted
+                preferred,
+                attempted=self._tts_attempted,
+                language=self.get_stt_language() or "",
             )
             return self._tts_backend
 
