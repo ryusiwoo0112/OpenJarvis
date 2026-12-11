@@ -315,6 +315,7 @@ ALL_BENCHMARKS = [
     "livecodebench",
     "liveresearch",
     "toolcall15",
+    "korean_nlu",
 ]
 
 
@@ -373,7 +374,7 @@ class TestConfigBenchmarks:
     def test_benchmarks_count(self) -> None:
         from openjarvis.evals.core.config import KNOWN_BENCHMARKS
 
-        assert len(KNOWN_BENCHMARKS) == 32
+        assert len(KNOWN_BENCHMARKS) == 33
 
 
 # ---------------------------------------------------------------------------
