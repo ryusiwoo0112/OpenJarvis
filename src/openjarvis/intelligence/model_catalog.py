@@ -643,6 +643,74 @@ BUILTIN_MODELS: List[ModelSpec] = [
         },
     ),
     # -----------------------------------------------------------------------
+    # Local models — Korean-specialized
+    #
+    # Check each license before commercial use: EXAONE is non-commercial
+    # (EXAONE AI Model License 1.2 - NC); Kanana and HyperCLOVA X SEED use
+    # their own licenses, and HyperCLOVA X SEED is gated on Hugging Face.
+    # Qwen3 / Qwen3.5 (Apache 2.0) above also handle Korean well.
+    # -----------------------------------------------------------------------
+    ModelSpec(
+        model_id="LGAI-EXAONE/EXAONE-4.0-1.2B",
+        name="EXAONE 4.0 1.2B",
+        parameter_count_b=1.28,
+        context_length=65536,
+        supported_engines=("vllm", "llamacpp"),
+        provider="lg",
+        metadata={
+            "architecture": "dense",
+            "hf_repo": "LGAI-EXAONE/EXAONE-4.0-1.2B",
+            "gguf_repo": "LGAI-EXAONE/EXAONE-4.0-1.2B-GGUF",
+            "languages": ["ko", "en", "es"],
+            "license": "EXAONE AI Model License 1.2 - NC",
+            "commercial_use": False,
+        },
+    ),
+    ModelSpec(
+        model_id="LGAI-EXAONE/EXAONE-4.0-32B",
+        name="EXAONE 4.0 32B",
+        parameter_count_b=32.0,
+        context_length=131072,
+        supported_engines=("vllm", "llamacpp"),
+        provider="lg",
+        metadata={
+            "architecture": "dense",
+            "hf_repo": "LGAI-EXAONE/EXAONE-4.0-32B",
+            "languages": ["ko", "en", "es"],
+            "license": "EXAONE AI Model License 1.2 - NC",
+            "commercial_use": False,
+        },
+    ),
+    ModelSpec(
+        model_id="kakaocorp/kanana-2-3b-instruct",
+        name="Kanana 2 3B Instruct",
+        parameter_count_b=4.0,
+        context_length=32768,
+        supported_engines=("vllm", "llamacpp"),
+        provider="kakao",
+        metadata={
+            "architecture": "dense",
+            "hf_repo": "kakaocorp/kanana-2-3b-instruct",
+            "languages": ["ko", "en"],
+            "license": "Kanana Open License",
+        },
+    ),
+    ModelSpec(
+        model_id="naver-hyperclovax/HyperCLOVAX-SEED-Text-Instruct-1.5B",
+        name="HyperCLOVA X SEED Text Instruct 1.5B",
+        parameter_count_b=1.5,
+        context_length=16384,
+        supported_engines=("vllm", "sglang", "llamacpp"),
+        provider="naver",
+        metadata={
+            "architecture": "dense",
+            "hf_repo": "naver-hyperclovax/HyperCLOVAX-SEED-Text-Instruct-1.5B",
+            "languages": ["ko", "en"],
+            "license": "HyperCLOVA X SEED Model License",
+            "gated": True,
+        },
+    ),
+    # -----------------------------------------------------------------------
     # Cloud models — OpenAI
     # -----------------------------------------------------------------------
     ModelSpec(

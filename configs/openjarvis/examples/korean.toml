@@ -1,0 +1,58 @@
+# 한국어 비서 — Korean-first assistant (chat, voice, morning briefing)
+# Copy to ~/.openjarvis/config.toml, or run: jarvis init --preset korean --force
+#
+# Requirements:
+#   - Ollama with a Korean-capable model (default below)
+#   - Voice output: MeloTTS for local Korean speech
+#       pip install git+https://github.com/myshell-ai/MeloTTS.git
+#       python -m unidic download
+#     Without it, voice falls back to OpenAI / ElevenLabs / Cartesia if
+#     configured. Kokoro is skipped for Korean (it has no Korean voice).
+#
+# Usage:
+#   jarvis chat                  # 한국어로 대화
+#   jarvis chat --voice          # 음성 대화
+#   jarvis digest --fresh        # 한국어 모닝 브리핑
+
+[engine]
+default = "ollama"
+
+[intelligence]
+default_model = "qwen3.5:9b"        # Apache 2.0, good Korean quality
+# default_model = "qwen3.5:4b"      # Lighter machines
+# Korean-specialized models (check each license before commercial use):
+#   LGAI-EXAONE/EXAONE-4.0-1.2B      (non-commercial license)
+#   kakaocorp/kanana-2-3b-instruct
+#   naver-hyperclovax/HyperCLOVAX-SEED-Text-Instruct-1.5B
+
+[agent]
+default_agent = "simple"
+
+[system_prompt]
+language = "ko"                     # 한국어 응답, 해요체, 관용구·구어체 이해 지침
+timezone = "Asia/Seoul"
+
+[speech]
+language = "ko"                     # Whisper에 한국어 고정 (자동 감지보다 정확)
+model = "large-v3-turbo"            # base/small은 한국어 인식률이 낮음
+tts_backend = "melo"
+voice_id = "KR"
+
+[digest]
+enabled = false                     # true로 바꾸면 매일 아침 브리핑
+language = "ko"
+timezone = "Asia/Seoul"
+persona = "jarvis"                  # 한국어 모드에서는 jarvis_ko 페르소나 사용
+honorific = ""                      # 예: "대표님". 비우면 호칭 없이 정중하게
+tts_backend = "melo"
+voice_id = "KR"
+sections = ["messages", "calendar", "world"]
+
+[digest.messages]
+sources = ["gmail"]
+
+[digest.calendar]
+sources = ["gcalendar"]
+
+[digest.world]
+sources = ["news_rss"]

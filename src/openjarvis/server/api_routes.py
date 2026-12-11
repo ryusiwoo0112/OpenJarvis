@@ -1099,6 +1099,7 @@ async def _resolve_tts_backend(request: Request):
         def discover():
             from openjarvis.speech._tts_discovery import (
                 get_tts_backend,
+                speech_language,
                 voice_preferences,
             )
 
@@ -1109,7 +1110,7 @@ async def _resolve_tts_backend(request: Request):
                 config = load_config()
 
             preferred, _, _ = voice_preferences(config)
-            return get_tts_backend(preferred)
+            return get_tts_backend(preferred, language=speech_language(config))
 
         task = asyncio.create_task(asyncio.to_thread(discover))
         app.state.tts_resolution_task = task
