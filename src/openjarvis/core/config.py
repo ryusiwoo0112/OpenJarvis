@@ -1689,6 +1689,10 @@ class SystemPromptConfig:
     # the device's zone (or the one picked in Settings) per request instead.
     include_current_time: bool = True
     timezone: str = ""
+    # Primary conversation language, e.g. "ko". When a bundled guide exists
+    # (``openjarvis/prompt/locales/<lang>.md``) it is added to the system
+    # prompt: answer language, speech level, idioms and colloquial speech.
+    language: str = ""
 
 
 @dataclass(slots=True)
@@ -1753,6 +1757,8 @@ class DigestConfig:
         default_factory=lambda: ["github", "financial", "music", "fitness"]
     )
     honorific: str = "sir"
+    # Briefing language, e.g. "ko". Empty keeps the persona's own language.
+    language: str = ""
     voice_id: str = ""
     voice_speed: float = 1.0
     tts_backend: str = "cartesia"
