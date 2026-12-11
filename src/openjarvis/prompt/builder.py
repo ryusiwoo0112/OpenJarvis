@@ -171,6 +171,16 @@ class SystemPromptBuilder:
                     cache_segment="frozen_prefix",
                 )
             )
+        language_guidance = self._language_guidance()
+        if language_guidance:
+            sections.append(
+                PromptSection(
+                    name="language",
+                    content=language_guidance,
+                    source=f"locales/{self._sp_config.language}",
+                    cache_segment="frozen_prefix",
+                )
+            )
         sections.extend(self._persona_prompt_sections())
         # XML skill catalog (preferred over legacy markdown list)
         if self._skill_catalog_xml:
@@ -208,6 +218,15 @@ class SystemPromptBuilder:
                 )
             )
         return sections
+
+    def _language_guidance(self) -> str:
+        """Bundled guidance for ``[system_prompt] language``, or ""."""
+        language = getattr(self._sp_config, "language", "")
+        if not language:
+            return ""
+        from openjarvis.prompt.language import load_language_guidance
+
+        return load_language_guidance(language)
 
     def _persona_prompt_sections(self) -> list[PromptSection]:
         sections: list[PromptSection] = []

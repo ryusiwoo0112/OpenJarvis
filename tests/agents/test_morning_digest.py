@@ -81,3 +81,48 @@ def test_load_persona():
     # Nonexistent persona returns empty string
     result = _load_persona("nonexistent_persona_xyz")
     assert result == ""
+
+
+def _korean_agent(tmp_path, honorific: str):
+    from openjarvis.agents.morning_digest import MorningDigestAgent
+
+    return MorningDigestAgent(
+        MagicMock(),
+        "test-model",
+        tools=[],
+        persona="jarvis",
+        sections=["calendar", "world"],
+        timezone="Asia/Seoul",
+        honorific=honorific,
+        language="ko",
+        digest_store_path=str(tmp_path / "digest.db"),
+    )
+
+
+def test_korean_digest_prompt(tmp_path):
+    prompt = _korean_agent(tmp_path, "대표님")._build_system_prompt()
+    assert "해요체" in prompt
+    assert "사용자 호칭: 대표님" in prompt
+    assert "일정 —" in prompt and "뉴스 —" in prompt
+    assert "건강 —" not in prompt
+    assert "Asia/Seoul" in prompt
+    assert "STRICT LIMIT" not in prompt
+
+
+def test_korean_digest_drops_english_honorific(tmp_path):
+    prompt = _korean_agent(tmp_path, "sir")._build_system_prompt()
+    assert "sir" not in prompt
+    assert "호칭 없이" in prompt
+
+
+def test_digest_defaults_to_english(tmp_path):
+    from openjarvis.agents.morning_digest import MorningDigestAgent
+
+    agent = MorningDigestAgent(
+        MagicMock(),
+        "test-model",
+        tools=[],
+        sections=["world"],
+        digest_store_path=str(tmp_path / "digest.db"),
+    )
+    assert "STRICT LIMIT" in agent._build_system_prompt()
