@@ -39,6 +39,10 @@ BENCHMARKS = {
     "natural-reasoning": {"category": "reasoning", "description": "Natural Reasoning"},
     "hle": {"category": "reasoning", "description": "HLE hard challenges"},
     "simpleqa": {"category": "chat", "description": "SimpleQA factual QA"},
+    "korean_nlu": {
+        "category": "chat",
+        "description": "Korean idioms, honorifics, colloquial speech",
+    },
     "wildchat": {"category": "chat", "description": "WildChat conversation quality"},
     "ipw": {"category": "chat", "description": "IPW mixed benchmark"},
     "gaia": {"category": "agentic", "description": "GAIA agentic benchmark"},
@@ -291,6 +295,10 @@ def _build_dataset(benchmark: str, subset: str | None = None):
         from openjarvis.evals.datasets.simpleqa import SimpleQADataset
 
         return SimpleQADataset()
+    elif benchmark == "korean_nlu":
+        from openjarvis.evals.datasets.korean_nlu import KoreanNLUDataset
+
+        return KoreanNLUDataset()
     elif benchmark == "wildchat":
         from openjarvis.evals.datasets.wildchat import WildChatDataset
 
@@ -456,6 +464,10 @@ def _build_scorer(benchmark: str, judge_backend, judge_model: str):
         from openjarvis.evals.scorers.simpleqa_judge import SimpleQAScorer
 
         return SimpleQAScorer(judge_backend, judge_model)
+    elif benchmark == "korean_nlu":
+        from openjarvis.evals.scorers.korean_nlu import KoreanNLUScorer
+
+        return KoreanNLUScorer(judge_backend, judge_model)
     elif benchmark == "wildchat":
         from openjarvis.evals.scorers.wildchat_judge import WildChatScorer
 

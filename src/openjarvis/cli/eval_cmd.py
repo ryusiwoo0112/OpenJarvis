@@ -22,6 +22,10 @@ KNOWN_BENCHMARKS = {
     "natural-reasoning": {"category": "reasoning", "description": "Natural Reasoning"},
     "hle": {"category": "reasoning", "description": "HLE hard challenges"},
     "simpleqa": {"category": "chat", "description": "SimpleQA factual QA"},
+    "korean_nlu": {
+        "category": "chat",
+        "description": "Korean idioms, honorifics, colloquial speech",
+    },
     "wildchat": {"category": "chat", "description": "WildChat conversation quality"},
     "ipw": {"category": "chat", "description": "IPW mixed benchmark"},
     "gaia": {"category": "agentic", "description": "GAIA agentic benchmark"},

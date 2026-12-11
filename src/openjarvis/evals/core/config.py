@@ -49,6 +49,7 @@ KNOWN_BENCHMARKS = {
     "natural-reasoning",
     "hle",
     "simpleqa",
+    "korean_nlu",
     "wildchat",
     "ipw",
     "gaia",
