@@ -2,7 +2,17 @@
 # Copy to ~/.openjarvis/config.toml, or run: jarvis init --preset korean --force
 #
 # Requirements:
-#   - Ollama with a Korean-capable model (default below)
+#   - Default model: EXAONE 4.0 32B (LG AI Research), the strongest local
+#     Korean model here. Non-commercial license (EXAONE AI Model License
+#     1.2 - NC). Q4_K_M needs about 20 GB of GPU memory. Served by llama.cpp
+#     (b5932 or newer):
+#       huggingface-cli download LGAI-EXAONE/EXAONE-4.0-32B-GGUF \
+#         --include "EXAONE-4.0-32B-Q4_K_M.gguf" --local-dir .
+#       huggingface-cli download LGAI-EXAONE/EXAONE-4.0-32B \
+#         --include "chat_template.jinja" --local-dir .
+#       llama-server -m EXAONE-4.0-32B-Q4_K_M.gguf -c 32768 -fa -ngl 65 \
+#         --jinja --chat-template-file chat_template.jinja --port 8080 \
+#         -a LGAI-EXAONE/EXAONE-4.0-32B
 #   - Voice output: MeloTTS for local Korean speech
 #       pip install git+https://github.com/myshell-ai/MeloTTS.git
 #       python -m unidic download
@@ -15,15 +25,21 @@
 #   jarvis digest --fresh        # 한국어 모닝 브리핑
 
 [engine]
-default = "ollama"
+default = "llamacpp"
+
+[engine.llamacpp]
+host = "http://localhost:8080"
 
 [intelligence]
-default_model = "qwen3.5:9b"        # Apache 2.0, good Korean quality
-# default_model = "qwen3.5:4b"      # Lighter machines
-# Korean-specialized models (check each license before commercial use):
-#   LGAI-EXAONE/EXAONE-4.0-1.2B      (non-commercial license)
+default_model = "LGAI-EXAONE/EXAONE-4.0-32B"
+# Lighter machines (about 2 GB): EXAONE 4.0 1.2B. Download
+# LGAI-EXAONE/EXAONE-4.0-1.2B-GGUF and serve it the same way, then:
+# default_model = "LGAI-EXAONE/EXAONE-4.0-1.2B"
+# Other Korean-specialized models (check each license):
 #   kakaocorp/kanana-2-3b-instruct
 #   naver-hyperclovax/HyperCLOVAX-SEED-Text-Instruct-1.5B
+# Ollama alternative without llama.cpp: set [engine] default = "ollama" and
+# default_model = "qwen3.5:9b" (Apache 2.0, good Korean quality).
 
 [agent]
 default_agent = "simple"

@@ -648,7 +648,9 @@ BUILTIN_MODELS: List[ModelSpec] = [
     # Check each license before commercial use: EXAONE is non-commercial
     # (EXAONE AI Model License 1.2 - NC); Kanana and HyperCLOVA X SEED use
     # their own licenses, and HyperCLOVA X SEED is gated on Hugging Face.
-    # Qwen3 / Qwen3.5 (Apache 2.0) above also handle Korean well.
+    # EXAONE 4.0 32B is the default of the ``korean`` preset (best Korean
+    # quality that runs locally). Qwen3 / Qwen3.5 (Apache 2.0) above also
+    # handle Korean well.
     # -----------------------------------------------------------------------
     ModelSpec(
         model_id="LGAI-EXAONE/EXAONE-4.0-1.2B",
@@ -676,6 +678,7 @@ BUILTIN_MODELS: List[ModelSpec] = [
         metadata={
             "architecture": "dense",
             "hf_repo": "LGAI-EXAONE/EXAONE-4.0-32B",
+            "gguf_repo": "LGAI-EXAONE/EXAONE-4.0-32B-GGUF",
             "languages": ["ko", "en", "es"],
             "license": "EXAONE AI Model License 1.2 - NC",
             "commercial_use": False,
