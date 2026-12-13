@@ -16,6 +16,7 @@
  * (analytics disabled in config), the SDK is never
  * initialized and track() becomes a no-op.
  */
+import { t } from '../i18n';
 
 import posthog from 'posthog-js';
 import { apiFetch } from './api';
@@ -67,7 +68,7 @@ let sdkReady: Promise<void> | null = null;
 
 export async function fetchAnalyticsIdentity(): Promise<AnalyticsIdentity> {
   const response = await apiFetch('/v1/analytics/identity');
-  if (!response.ok) throw new Error('Could not load the analytics setting.');
+  if (!response.ok) throw new Error(t('Could not load the analytics setting.'));
   return response.json();
 }
 
@@ -85,9 +86,9 @@ export async function saveAnalyticsPreference(enabled: boolean): Promise<void> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ enabled }),
   });
-  if (!response.ok) throw new Error('Could not save your analytics choice. Please try again.');
+  if (!response.ok) throw new Error(t('Could not save your analytics choice. Please try again.'));
   const identity: AnalyticsIdentity = await response.json();
-  if (identity.enabled !== enabled) throw new Error('Analytics choice was not saved.');
+  if (identity.enabled !== enabled) throw new Error(t('Analytics choice was not saved.'));
   if (enabled) {
     await initAnalytics(true);
   }

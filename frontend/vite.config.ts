@@ -27,7 +27,7 @@ export default defineConfig({
       manifest: {
         name: 'OpenJarvis',
         short_name: 'Jarvis',
-        description: 'On-device AI assistant',
+        description: '온디바이스 AI 어시스턴트',
         theme_color: '#161618',
         background_color: '#161618',
         display: 'standalone',

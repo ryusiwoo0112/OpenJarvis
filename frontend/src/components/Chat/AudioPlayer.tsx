@@ -1,6 +1,7 @@
 import { useRef, useState, useEffect, useCallback } from 'react';
 import { Play, Pause, Volume2, Loader2, AlertCircle } from 'lucide-react';
 import { loadAudioSource } from '../../lib/authenticated-audio';
+import { t } from '../../i18n';
 
 interface AudioPlayerProps {
   src: string;
@@ -76,7 +77,7 @@ export function AudioPlayer({ src }: AudioPlayerProps) {
     };
     const onError = () => {
       setPlaying(false);
-      setError('Playback failed');
+      setError(t('Playback failed'));
     };
 
     el.addEventListener('timeupdate', onTime);
@@ -115,7 +116,7 @@ export function AudioPlayer({ src }: AudioPlayerProps) {
       <button
         onClick={toggle}
         disabled={loading || !!error}
-        aria-label={playing ? 'Pause' : 'Play'}
+        aria-label={playing ? t('Pause') : t('Play')}
         className="flex items-center justify-center w-9 h-9 rounded-full transition-colors shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
         style={{
           background: 'var(--color-accent)',
@@ -141,14 +142,14 @@ export function AudioPlayer({ src }: AudioPlayerProps) {
             className="text-xs font-medium"
             style={{ color: 'var(--color-text-secondary)' }}
           >
-            Morning Digest
+            {t('Morning Digest')}
           </span>
           {error && (
             <span
               className="text-xs text-red-500 truncate"
               title={error}
             >
-              (Playback unavailable)
+              {t('(Playback unavailable)')}
             </span>
           )}
         </div>

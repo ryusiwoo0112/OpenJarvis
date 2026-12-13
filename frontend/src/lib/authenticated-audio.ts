@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { apiFetch } from './api';
 
 /** Load one audio source and return ownership-aware, idempotent cleanup. */
@@ -16,7 +17,7 @@ export function loadAudioSource(
   let ownedUrl: string | null = null;
   apiFetch(src, { signal: controller.signal })
     .then(async (response) => {
-      if (!response.ok) throw new Error(`Failed to load audio (${response.status})`);
+      if (!response.ok) throw new Error(t('Failed to load audio ({{status}})', { status: response.status }));
       const blob = await response.blob();
       if (!active) return;
       ownedUrl = URL.createObjectURL(blob);
@@ -24,7 +25,7 @@ export function loadAudioSource(
     })
     .catch((error) => {
       if (active && !controller.signal.aborted) {
-        onError(error instanceof Error ? error.message : 'Failed to load audio');
+        onError(error instanceof Error ? error.message : t('Failed to load audio'));
       }
     });
   return () => {
