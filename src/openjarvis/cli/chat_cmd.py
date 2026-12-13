@@ -117,6 +117,16 @@ def _read_input(prompt: str = "You> ") -> Optional[str]:
     default=False,
     help="Enable voice I/O: mic input with silence detection + TTS response playback.",
 )
+@click.option(
+    "--listen",
+    "listen_mode",
+    is_flag=True,
+    default=False,
+    help=(
+        "Hands-free voice: wait for the wake phrase ([speech.wake] phrase, "
+        "default '자비스'), then talk without touching the keyboard. Implies --voice."
+    ),
+)
 @runtime_cli_options
 def chat(
     engine_key: str | None,
@@ -127,6 +137,7 @@ def chat(
     system_prompt: str | None,
     persona_name: str | None,
     voice_mode: bool,
+    listen_mode: bool,
     num_ctx: int | None,
     num_gpu: int | None,
     skip_runtime_panel: bool,
@@ -148,6 +159,9 @@ def chat(
 
     Pass --voice to use microphone input (silence-detection) and hear responses
     read back via text-to-speech (kokoro local or OpenAI TTS).
+
+    Pass --listen for hands-free use: say the wake phrase ("자비스"), then
+    your request; follow-up questions within a few seconds need no wake phrase.
     """
     console = Console(stderr=True)
 
@@ -342,19 +356,32 @@ def chat(
 
     # Keep voice state outside the core chat path so picker/runtime changes can
     # be layered independently. Loaded speech models live for this session.
+    voice_mode = voice_mode or listen_mode
     voice_session = VoiceSession(config) if voice_mode else None
+    hands_free = None
+    if listen_mode:
+        assert voice_session is not None
+        from openjarvis.cli._hands_free import HandsFreeListener
+
+        hands_free = HandsFreeListener(console, voice_session, config.speech.wake)
     if voice_session is not None and sys.stdin.isatty():
         # Overlap model loading with the user's first utterance instead of
         # paying for it inside the first turn.
         voice_session.warm_up()
 
     # Print banner
-    voice_hint = (
-        "  [magenta]Voice mode ON[/magenta] — type normally, or press Enter "
-        "to speak; silence stops recording.\n"
-        if voice_mode
-        else ""
-    )
+    if hands_free is not None:
+        voice_hint = (
+            "  [magenta]Hands-free ON[/magenta] — say "
+            f"'{_safe_rich_label(hands_free.phrase)}' and then your request.\n"
+        )
+    elif voice_mode:
+        voice_hint = (
+            "  [magenta]Voice mode ON[/magenta] — type normally, or press Enter "
+            "to speak; silence stops recording.\n"
+        )
+    else:
+        voice_hint = ""
     console.print(
         f"[green bold]OpenJarvis Chat[/green bold]\n"
         f"  Engine: [cyan]{_safe_rich_label(engine_name)}[/cyan]  "
@@ -423,7 +450,10 @@ def chat(
 
         if voice_mode:
             assert voice_session is not None
-            result = read_voice_input(console, voice_session)
+            if hands_free is not None:
+                result = hands_free.next_utterance()
+            else:
+                result = read_voice_input(console, voice_session)
             if result is VOICE_EXIT:
                 console.print("\n[dim]Goodbye![/dim]")
                 break
@@ -554,7 +584,10 @@ def chat(
             console.print()
             if voice_mode:
                 assert voice_session is not None
-                speak(content, console, voice_session)
+                if hands_free is not None:
+                    hands_free.speak_reply(content)
+                else:
+                    speak(content, console, voice_session)
 
             publish_completed_exchange(
                 bus,

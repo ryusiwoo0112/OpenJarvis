@@ -152,6 +152,16 @@ Ctrl+C interrupts playback and discards queued speech. A backend request already
 in progress may finish after the interrupt; the session waits for it before
 starting another synthesis request.
 
+### Hands-free mode (wake word)
+
+Run `jarvis chat --listen` to talk without the keyboard. Jarvis waits for
+the wake phrase (default `자비스`), plays a short chime, and records your
+request. Saying it in one breath (`자비스, 불 꺼줘`) skips the second
+recording. After each reply Jarvis keeps listening for a few seconds, so a
+follow-up question needs no wake phrase. Ctrl+C exits. See
+[Hands-free voice](hands-free-voice.md) for configuration and a custom
+wake-word model.
+
 ## Troubleshooting
 
 **"No running engine found"** -- Make sure Ollama is running. Start it with `ollama serve` or open the Ollama desktop app.

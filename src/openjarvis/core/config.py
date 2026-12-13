@@ -1620,6 +1620,33 @@ class OperatorsConfig:
 
 
 @dataclass(slots=True)
+class WakeWordConfig:
+    """Hands-free listening (``jarvis chat --listen``), TOML ``[speech.wake]``."""
+
+    # "auto": openWakeWord when ``model_path`` is set and the package is
+    # installed, else transcribe short utterances with the STT backend and
+    # match ``aliases`` ("stt"). The STT path needs no training and works for
+    # Korean out of the box; openWakeWord is cheaper and allows barge-in.
+    backend: str = "auto"  # "auto", "openwakeword", "stt"
+    phrase: str = "자비스"
+    # Spellings the STT backend produces for the wake phrase. Comma-separated
+    # (a TOML array is accepted too). Matched with spaces/punctuation removed.
+    aliases: str = "자비스,쟈비스,재비스,자비쓰,jarvis,자 비스"
+    model_path: str = ""  # openWakeWord .onnx / .tflite model
+    threshold: float = 0.5  # openWakeWord score that counts as a detection
+    # After a reply, keep listening this long for a follow-up without the
+    # wake phrase. 0 disables follow-ups.
+    follow_up_seconds: float = 6.0
+    # Saying the wake phrase while Jarvis talks stops playback. Needs the
+    # openWakeWord backend: the STT path would transcribe Jarvis's own voice.
+    barge_in: bool = True
+    chime: bool = True  # short tone when Jarvis starts listening
+    # Utterances longer than this are not checked for the wake phrase (the
+    # phrase has to open a short command, not hide inside a long sentence).
+    max_utterance_seconds: float = 8.0
+
+
+@dataclass(slots=True)
 class SpeechConfig:
     """Speech-to-text settings."""
 
@@ -1636,6 +1663,7 @@ class SpeechConfig:
     tts_backend: str = "kokoro"  # "kokoro", "openai_tts", "cartesia", "elevenlabs"
     voice_id: str = "bm_george"
     voice_speed: float = 1.0
+    wake: WakeWordConfig = field(default_factory=WakeWordConfig)
 
 
 @dataclass(slots=True)
@@ -2559,6 +2587,7 @@ __all__ = [
     "SignalChannelConfig",
     "SlackChannelConfig",
     "SpeechConfig",
+    "WakeWordConfig",
     "StorageConfig",
     "TeamsChannelConfig",
     "TelegramChannelConfig",

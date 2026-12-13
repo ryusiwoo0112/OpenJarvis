@@ -255,8 +255,19 @@ def record_voice(
         return None
 
 
-def speak(text: str, console: Any, session: VoiceSession | None = None) -> None:
-    """Synthesize and play text, reusing a healthy backend for the session."""
+def speak(
+    text: str,
+    console: Any,
+    session: VoiceSession | None = None,
+    *,
+    interrupt: threading.Event | None = None,
+) -> None:
+    """Synthesize and play text, reusing a healthy backend for the session.
+
+    Setting ``interrupt`` (e.g. on barge-in) stops before the next chunk; the
+    setter is expected to also stop the chunk that is playing
+    (``sounddevice.stop()``).
+    """
     from openjarvis.speech.voice_io import play_wav
 
     active_session = session or VoiceSession()
@@ -285,7 +296,14 @@ def speak(text: str, console: Any, session: VoiceSession | None = None) -> None:
             active_session.discard_tts_backend()
             continue
         _play_pipelined(
-            backend, first, chunks[1:], synth_kwargs, console, play_wav, active_session
+            backend,
+            first,
+            chunks[1:],
+            synth_kwargs,
+            console,
+            play_wav,
+            active_session,
+            interrupt=interrupt,
         )
         return
 
@@ -317,6 +335,8 @@ def _play_pipelined(
     console: Any,
     play_wav: Any,
     session: VoiceSession,
+    *,
+    interrupt: threading.Event | None = None,
 ) -> None:
     """Play ``first`` while prefetching at most one subsequent chunk.
 
@@ -369,8 +389,12 @@ def _play_pipelined(
                     f"{_terminal_safe_text(result)}[/dim yellow]"
                 )
                 return
+            if interrupt is not None and interrupt.is_set():
+                return
             if result.audio:
                 play_wav(result.audio, sample_rate=result.sample_rate)
+            if interrupt is not None and interrupt.is_set():
+                return
             if remaining:
                 while True:
                     try:
