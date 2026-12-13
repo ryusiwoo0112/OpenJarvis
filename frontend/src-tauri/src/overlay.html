@@ -159,7 +159,8 @@ html,body,:root{
 <script>
 // Minimal UI localization for the overlay window (Korean default, English fallback),
 // mirroring the main app's `openjarvis-locale` setting when it is readable here.
-const OJ_LOCALE=(()=>{try{const v=localStorage.getItem('openjarvis-locale');return v==='en'?'en':'ko'}catch(e){return 'ko'}})();
+/*__OJ_LOCALE__*/
+const OJ_LOCALE=(()=>{if(window.__OJ_LOCALE__)return window.__OJ_LOCALE__==='en'?'en':'ko';try{const v=localStorage.getItem('openjarvis-locale');return v==='en'?'en':'ko'}catch(e){return 'ko'}})();
 const OJ_KO={
   'New conversation':'새 대화',
   'loading...':'불러오는 중...',

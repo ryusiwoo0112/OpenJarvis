@@ -47,6 +47,22 @@ if (typeof document !== 'undefined') {
   document.documentElement.lang = current;
 }
 
+/**
+ * Mirror the locale to the desktop shell so native text (tray menu, setup
+ * progress and errors from the Rust side) follows the same setting. No-op in
+ * the browser build.
+ */
+function syncNativeLocale(locale: Locale): void {
+  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return;
+  import('@tauri-apps/api/core')
+    .then(({ invoke }) => invoke('set_ui_locale', { locale }))
+    .catch(() => {
+      /* older desktop shells don't have the command */
+    });
+}
+
+syncNativeLocale(current);
+
 export function getLocale(): Locale {
   return current;
 }
@@ -60,6 +76,7 @@ export function setLocale(locale: Locale, reload = true): void {
   }
   current = locale;
   if (typeof document !== 'undefined') document.documentElement.lang = locale;
+  syncNativeLocale(locale);
   if (reload && typeof window !== 'undefined') window.location.reload();
 }
 

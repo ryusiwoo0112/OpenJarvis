@@ -26,6 +26,7 @@ import { SOURCE_CATALOG } from '../types/connectors';
 import type { ConnectRequest, ConnectorMeta, SyncStatus, OAuthSetupInfo } from '../types/connectors';
 import { listConnectors, connectSource, disconnectSourceUntilComplete, getConnector, getSyncStatus, triggerSync, startServerOAuth } from '../lib/connectors-api';
 import { t } from '../i18n';
+import { translateServerMessage } from '../i18n/server';
 
 // ---------------------------------------------------------------------------
 // Inline connect form (reused from AgentsPage pattern)
@@ -339,7 +340,7 @@ function UploadForm({ onDone }: { onDone?: () => void }) {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({ detail: res.statusText }));
-        throw new Error(err.detail || t('Upload failed: {{status}}', { status: res.status }));
+        throw new Error(translateServerMessage(err.detail) || t('Upload failed: {{status}}', { status: res.status }));
       }
       const data = await res.json();
       setResult(t('Added {{n}} chunks to knowledge base', { n: data.chunks_added }));
@@ -370,7 +371,7 @@ function UploadForm({ onDone }: { onDone?: () => void }) {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({ detail: res.statusText }));
-        throw new Error(err.detail || t('Upload failed: {{status}}', { status: res.status }));
+        throw new Error(translateServerMessage(err.detail) || t('Upload failed: {{status}}', { status: res.status }));
       }
       const data = await res.json();
       setResult(t('Added {{n}} chunks from {{files}} files', { n: data.chunks_added, files: files.length }));

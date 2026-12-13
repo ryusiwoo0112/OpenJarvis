@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { translateServerMessage } from '../i18n/server';
 import type { ModelInfo, SavingsData, ServerInfo } from '../types';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from './supabase';
 import { serializeToolCallArguments } from './tool-call';
@@ -229,6 +230,18 @@ export async function fetchRecommendedModel(): Promise<{ model: string; reason: 
   return res.json();
 }
 
+/** Read a failed response's body as a localized message (FastAPI `detail` if present). */
+async function serverErrorText(res: Response): Promise<string> {
+  const text = await res.text().catch(() => res.statusText);
+  try {
+    const data = JSON.parse(text);
+    if (data && typeof data.detail === 'string') return translateServerMessage(data.detail);
+  } catch {
+    /* not JSON */
+  }
+  return translateServerMessage(text);
+}
+
 export async function pullModel(modelName: string): Promise<void> {
   // In Tauri, go through the Rust backend directly (avoids CORS / timeout
   // issues with long model downloads via fetch).
@@ -247,7 +260,7 @@ export async function pullModel(modelName: string): Promise<void> {
     body: JSON.stringify({ model: modelName }),
   });
   if (!res.ok) {
-    const detail = await res.text().catch(() => res.statusText);
+    const detail = await serverErrorText(res);
     throw new Error(t('Failed to pull model: {{detail}}', { detail }));
   }
 }
@@ -266,7 +279,7 @@ export async function deleteModel(modelName: string): Promise<void> {
     method: 'DELETE',
   });
   if (!res.ok) {
-    const detail = await res.text().catch(() => res.statusText);
+    const detail = await serverErrorText(res);
     throw new Error(t('Failed to delete model: {{detail}}', { detail }));
   }
 }
@@ -429,7 +442,7 @@ export async function transcribeAudio(
     } catch {
       // Keep the status-only message below when the body is not JSON.
     }
-    throw new Error(detail || t('Transcription failed: {{status}}', { status: res.status }));
+    throw new Error(translateServerMessage(detail) || t('Transcription failed: {{status}}', { status: res.status }));
   }
   return res.json();
 }
@@ -460,7 +473,7 @@ export async function synthesizeSpeech(
     } catch {
       // Keep the status-only message below when the body is not JSON.
     }
-    throw new Error(detail || t('Speech synthesis failed: {{status}}', { status: res.status }));
+    throw new Error(translateServerMessage(detail) || t('Speech synthesis failed: {{status}}', { status: res.status }));
   }
   return res.blob();
 }
@@ -685,7 +698,7 @@ export async function sendblueVerify(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || t('Verification failed: {{status}}', { status: res.status }));
+    throw new Error(translateServerMessage(err.detail) || t('Verification failed: {{status}}', { status: res.status }));
   }
   return res.json();
 }
@@ -706,7 +719,7 @@ export async function sendblueRegisterWebhook(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || t('Webhook registration failed: {{status}}', { status: res.status }));
+    throw new Error(translateServerMessage(err.detail) || t('Webhook registration failed: {{status}}', { status: res.status }));
   }
   return res.json();
 }
@@ -729,7 +742,7 @@ export async function sendblueTest(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || t('Test message failed: {{status}}', { status: res.status }));
+    throw new Error(translateServerMessage(err.detail) || t('Test message failed: {{status}}', { status: res.status }));
   }
   return res.json();
 }
@@ -754,7 +767,7 @@ export async function runManagedAgent(agentId: string): Promise<void> {
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(body.detail || t('Failed: {{status}}', { status: res.status }));
+    throw new Error(translateServerMessage(body.detail) || t('Failed: {{status}}', { status: res.status }));
   }
 }
 
@@ -762,7 +775,7 @@ export async function recoverManagedAgent(agentId: string): Promise<{ recovered:
   const res = await apiFetch(`/v1/managed-agents/${agentId}/recover`, { method: 'POST' });
   if (!res.ok) {
     const body = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(body.detail || t('Failed: {{status}}', { status: res.status }));
+    throw new Error(translateServerMessage(body.detail) || t('Failed: {{status}}', { status: res.status }));
   }
   return res.json();
 }
@@ -1126,7 +1139,7 @@ export interface MemoryConfig {
 async function memoryErrorDetail(res: Response, fallback: string): Promise<string> {
   try {
     const data = await res.json();
-    if (data && typeof data.detail === 'string' && data.detail) return data.detail;
+    if (data && typeof data.detail === 'string' && data.detail) return translateServerMessage(data.detail);
   } catch {
     // Non-JSON body — fall through to the generic message below.
   }

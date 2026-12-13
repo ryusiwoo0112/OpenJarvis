@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { translateServerMessage } from '../i18n/server';
 import { apiFetch, getBase } from './api';
 import type { ConnectorInfo, SyncStatus, ConnectRequest, ConnectResponse } from '../types/connectors';
 
@@ -35,7 +36,7 @@ export async function connectSource(id: string, req: ConnectRequest): Promise<Co
     // Surface the backend's actionable detail (e.g. malformed Client ID /
     // Secret) instead of a bare status code so the UI can render it.
     const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || t('Failed to connect {{id}}: {{status}}', { id, status: res.status }));
+    throw new Error(translateServerMessage(err.detail) || t('Failed to connect {{id}}: {{status}}', { id, status: res.status }));
   }
   return res.json();
 }
@@ -87,7 +88,7 @@ export async function disconnectSource(
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
     throw new ConnectorApiError(
-      err.detail || t('Failed to disconnect {{id}}: {{status}}', { id, status: res.status }),
+      translateServerMessage(err.detail) || t('Failed to disconnect {{id}}: {{status}}', { id, status: res.status }),
       res.status,
     );
   }
@@ -157,7 +158,7 @@ export async function triggerSync(id: string): Promise<{ connector_id: string; c
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || t('Sync failed: {{status}}', { status: res.status }));
+    throw new Error(translateServerMessage(err.detail) || t('Sync failed: {{status}}', { status: res.status }));
   }
   return res.json();
 }

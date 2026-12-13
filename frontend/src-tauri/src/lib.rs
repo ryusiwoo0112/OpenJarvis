@@ -1,10 +1,27 @@
 use std::sync::Arc;
 use std::time::Duration;
-use tauri::menu::{MenuBuilder, MenuItemBuilder};
+use tauri::menu::{MenuBuilder, MenuItem, MenuItemBuilder};
 use tauri::tray::TrayIconBuilder;
 use tauri::Manager;
 use tauri_plugin_autostart::MacosLauncher;
 use tokio::sync::Mutex;
+
+/// Whether native, user-facing text should be English instead of Korean.
+/// Korean is the default; unit tests run in English so they can assert on
+/// the source strings. Updated from `set_ui_locale` and at startup.
+static UI_ENGLISH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(cfg!(test));
+
+fn ui_is_english() -> bool {
+    UI_ENGLISH.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Pick the Korean or English text for a user-facing message.
+/// `loc!(en: "Hello {}", ko: "안녕 {}", name)`
+macro_rules! loc {
+    (en: $en:literal, ko: $ko:literal $(, $arg:expr)* $(,)?) => {
+        if crate::ui_is_english() { format!($en $(, $arg)*) } else { format!($ko $(, $arg)*) }
+    };
+}
 
 const OLLAMA_PORT: u16 = 11434;
 const JARVIS_PORT: u16 = 8000;
@@ -504,7 +521,7 @@ impl Default for SetupStatus {
     fn default() -> Self {
         Self {
             phase: "awaiting_source".into(),
-            detail: "Choose where OpenJarvis should run models.".into(),
+            detail: loc!(en: "Choose where OpenJarvis should run models.", ko: "OpenJarvis가 모델을 실행할 위치를 선택해 주세요."),
             ollama_ready: false,
             server_ready: false,
             model_ready: false,
@@ -519,7 +536,7 @@ impl SetupStatus {
     fn starting(cfg: &InferenceConfig) -> Self {
         Self {
             phase: "starting".into(),
-            detail: "Initializing...".into(),
+            detail: loc!(en: "Initializing...", ko: "초기화하는 중..."),
             source: match cfg.kind {
                 SourceKind::Ollama => "ollama",
                 SourceKind::Custom => "custom",
@@ -837,17 +854,20 @@ fn uv_sync_stderr_tail(stderr: &str, max_chars: usize) -> String {
 fn format_uv_sync_failure(root: &std::path::Path, exit_code: Option<i32>, stderr: &str) -> String {
     let code = exit_code
         .map(|c| c.to_string())
-        .unwrap_or_else(|| "unknown".to_string());
+        .unwrap_or_else(|| loc!(en: "unknown", ko: "알 수 없음"));
     let tail = uv_sync_stderr_tail(stderr, 800);
     let rust_hint = if looks_like_rust_extension_build_error(stderr) {
         format!("\n\n{}", rust_toolchain_install_hint())
     } else {
         String::new()
     };
-    format!(
-        "`uv sync` failed in {} (exit {}). Last output:\n\n{}\n\n\
+    loc!(
+        en: "`uv sync` failed in {} (exit {}). Last output:\n\n{}\n\n\
          Try opening a terminal in that directory and running \
          `{}` manually for the full output.{}",
+        ko: "{}에서 `uv sync`가 실패했어요 (종료 코드 {}). 마지막 출력:\n\n{}\n\n\
+         전체 출력을 보려면 그 폴더에서 터미널을 열고 \
+         `{}`를 직접 실행해 보세요.{}",
         root.display(),
         code,
         tail,
@@ -892,24 +912,36 @@ fn prepare_subprocess_for_appimage(cmd: &mut tokio::process::Command) {
 /// Error message shown when `uv sync` can't even be spawned (#331) —
 /// e.g. the resolved `uv` binary doesn't exist or isn't executable.
 fn format_uv_sync_spawn_error(root: &std::path::Path, uv_bin: &str, err: &str) -> String {
-    format!(
-        "Could not run `uv sync`: {}. Verify uv is installed at \
+    loc!(
+        en: "Could not run `uv sync`: {}. Verify uv is installed at \
          `{}` and the OpenJarvis repo is at `{}`.",
+        ko: "`uv sync`를 실행하지 못했어요: {}. uv가 `{}`에 설치되어 있고 \
+         OpenJarvis 저장소가 `{}`에 있는지 확인해 주세요.",
         err,
         uv_bin,
         root.display(),
     )
 }
 
-fn rust_toolchain_install_hint() -> &'static str {
+fn rust_toolchain_install_hint() -> String {
     #[cfg(all(target_os = "windows", target_arch = "aarch64"))]
-    return "The desktop app needs Rust and Visual Studio Build Tools with the x64 C++ workload \
+    return loc!(
+        en: "The desktop app needs Rust and Visual Studio Build Tools with the x64 C++ workload \
             for its x64 Python backend. Install Rust from https://rustup.rs, run \
-            `rustup target add --toolchain stable x86_64-pc-windows-msvc`, then relaunch.";
+            `rustup target add --toolchain stable x86_64-pc-windows-msvc`, then relaunch.",
+        ko: "데스크톱 앱의 x64 Python 백엔드에는 Rust와 x64 C++ 워크로드가 포함된 \
+            Visual Studio Build Tools가 필요해요. https://rustup.rs에서 Rust를 설치하고 \
+            `rustup target add --toolchain stable x86_64-pc-windows-msvc`를 실행한 뒤 다시 실행해 주세요."
+    );
     #[cfg(not(all(target_os = "windows", target_arch = "aarch64")))]
-    "The desktop app needs the Rust toolchain to build `openjarvis_rust`. \
+    loc!(
+        en: "The desktop app needs the Rust toolchain to build `openjarvis_rust`. \
      Install Rust from https://rustup.rs. On Windows, also install Visual Studio \
-     Build Tools with the C++ workload, then relaunch."
+     Build Tools with the C++ workload, then relaunch.",
+        ko: "데스크톱 앱이 `openjarvis_rust`를 빌드하려면 Rust 도구 모음이 필요해요. \
+     https://rustup.rs에서 Rust를 설치해 주세요. Windows라면 C++ 워크로드가 포함된 \
+     Visual Studio Build Tools도 설치한 뒤 다시 실행해 주세요."
+    )
 }
 
 /// Windows ARM64 runs the current Python dependency stack under x64 emulation:
@@ -950,24 +982,33 @@ fn looks_like_rust_extension_build_error(stderr: &str) -> bool {
 }
 
 fn format_missing_rust_toolchain() -> String {
-    format!(
-        "Could not find Rust's `cargo` command. {}\n\n\
+    loc!(
+        en: "Could not find Rust's `cargo` command. {}\n\n\
          If Rust is already installed, close and relaunch the desktop app so \
          PATH includes `~/.cargo/bin`.",
+        ko: "Rust의 `cargo` 명령을 찾지 못했어요. {}\n\n\
+         Rust가 이미 설치되어 있다면 PATH에 `~/.cargo/bin`이 포함되도록 \
+         데스크톱 앱을 닫았다가 다시 실행해 주세요.",
         rust_toolchain_install_hint(),
     )
 }
 
 fn format_extension_import_failure(root: &std::path::Path, stderr: &str) -> String {
     let tail = uv_sync_stderr_tail(stderr, 4000);
-    format!(
-        "`openjarvis_rust` is still not importable after building. Last output:\n\n{}\n\n\
+    let no_output = loc!(en: "(no stderr output)", ko: "(stderr 출력 없음)");
+    loc!(
+        en: "`openjarvis_rust` is still not importable after building. Last output:\n\n{}\n\n\
          Run these manually for the full build log:\n\n\
            cd {}\n\
            {}\n\
            uv run python -c \"import openjarvis_rust\"",
+        ko: "빌드 후에도 `openjarvis_rust`를 불러올 수 없어요. 마지막 출력:\n\n{}\n\n\
+         전체 빌드 로그를 보려면 아래 명령을 직접 실행해 주세요:\n\n\
+           cd {}\n\
+           {}\n\
+           uv run python -c \"import openjarvis_rust\"",
         if tail.is_empty() {
-            "(no stderr output)"
+            &no_output
         } else {
             &tail
         },
@@ -1011,8 +1052,9 @@ async fn verify_openjarvis_rust_extension(
             let stderr = String::from_utf8_lossy(&out.stderr);
             Err(format_extension_import_failure(root, &stderr))
         }
-        Err(e) => Err(format!(
-            "Could not verify `openjarvis_rust`: {}. Verify uv is installed at `{}`.",
+        Err(e) => Err(loc!(
+            en: "Could not verify `openjarvis_rust`: {}. Verify uv is installed at `{}`.",
+            ko: "`openjarvis_rust`를 확인하지 못했어요: {}. uv가 `{}`에 설치되어 있는지 확인해 주세요.",
             e, uv_bin
         )),
     }
@@ -1027,9 +1069,11 @@ fn port_owner_hint() -> String {
 }
 
 fn format_port_unavailable(port: u16, reason: &str) -> String {
-    format!(
-        "Port {} is not available: {}. Stop the process using that port or \
+    loc!(
+        en: "Port {} is not available: {}. Stop the process using that port or \
          change the OpenJarvis port, then relaunch.\n\nTo identify it:\n  {}",
+        ko: "포트 {}을(를) 사용할 수 없어요: {}. 그 포트를 쓰는 프로세스를 멈추거나 \
+         OpenJarvis 포트를 바꾼 뒤 다시 실행해 주세요.\n\n어떤 프로세스인지 확인하려면:\n  {}",
         port,
         reason,
         port_owner_hint(),
@@ -1080,7 +1124,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
         {
             let mut s = status.lock().await;
             s.phase = "ollama".into();
-            s.detail = "Starting inference engine...".into();
+            s.detail = loc!(en: "Starting inference engine...", ko: "추론 엔진을 시작하는 중...");
         }
 
         // Try the bundled sidecar first, fall back to system ollama
@@ -1107,14 +1151,16 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
         let ollama_url = format!("http://127.0.0.1:{}/api/tags", OLLAMA_PORT);
         if !wait_for_url(&ollama_url, Duration::from_secs(30)).await {
             let mut s = status.lock().await;
-            s.error = Some("Could not start Ollama. Install it from https://ollama.com".into());
+            s.error = Some(
+                loc!(en: "Could not start Ollama. Install it from https://ollama.com", ko: "Ollama를 시작하지 못했어요. https://ollama.com에서 설치해 주세요."),
+            );
             return;
         }
 
         {
             let mut s = status.lock().await;
             s.ollama_ready = true;
-            s.detail = "Inference engine ready.".into();
+            s.detail = loc!(en: "Inference engine ready.", ko: "추론 엔진이 준비됐어요.");
         }
 
         // Phase 2: Resolve one model to serve. Prefer an installed model on
@@ -1126,7 +1172,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
         {
             let mut s = status.lock().await;
             s.phase = "model".into();
-            s.detail = format!("Checking for {}...", model);
+            s.detail = loc!(en: "Checking for {}...", ko: "{} 확인하는 중...", model);
         }
 
         let installed_models = ollama_model_names().await;
@@ -1137,7 +1183,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
         } else {
             {
                 let mut s = status.lock().await;
-                s.detail = format!("Downloading {}... (this may take a minute)", model);
+                s.detail = loc!(en: "Downloading {}... (this may take a minute)", ko: "{} 다운로드 중... (1분 정도 걸릴 수 있어요)", model);
             }
             match pull_model(&model).await {
                 Ok(()) => model.clone(),
@@ -1154,7 +1200,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
                     } else {
                         {
                             let mut s = status.lock().await;
-                            s.detail = format!("Downloading {}...", FALLBACK_MODEL);
+                            s.detail = loc!(en: "Downloading {}...", ko: "{} 다운로드 중...", FALLBACK_MODEL);
                         }
                         if let Err(e2) = pull_model(FALLBACK_MODEL).await {
                             if let Some(installed) =
@@ -1163,7 +1209,9 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
                                 installed
                             } else {
                                 let mut s = status.lock().await;
-                                s.error = Some(format!("Failed to download model: {}", e2));
+                                s.error = Some(
+                                    loc!(en: "Failed to download model: {}", ko: "모델을 다운로드하지 못했어요: {}", e2),
+                                );
                                 return;
                             }
                         } else {
@@ -1176,7 +1224,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
 
         if resolved_model != model {
             let mut s = status.lock().await;
-            s.detail = format!("Using installed model {}.", resolved_model);
+            s.detail = loc!(en: "Using installed model {}.", ko: "설치된 모델 {}을(를) 사용해요.", resolved_model);
         }
 
         serve_model_override = Some(resolved_model.clone());
@@ -1195,7 +1243,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
         {
             let mut s = status.lock().await;
             s.model_ready = true;
-            s.detail = "Model ready.".into();
+            s.detail = loc!(en: "Model ready.", ko: "모델이 준비됐어요.");
         }
     } else {
         // Custom OpenAI-compatible endpoint: never start Ollama, never download.
@@ -1207,17 +1255,18 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
         {
             let mut s = status.lock().await;
             s.phase = "model".into();
-            s.detail = format!("Connecting to {}...", host);
+            s.detail = loc!(en: "Connecting to {}...", ko: "{}에 연결하는 중...", host);
         }
         if host.is_empty() || !endpoint_reachable(&host, Duration::from_secs(15)).await {
             let mut s = status.lock().await;
-            s.error = Some(format!(
-                "Could not reach your custom inference server at {}. \
+            s.error = Some(loc!(
+                en: "Could not reach your custom inference server at {}. \
                  Start the server (e.g. LM Studio), or choose Change inference source below.",
+                ko: "{}의 사용자 지정 추론 서버에 연결하지 못했어요. 서버(예: LM Studio)를 시작하거나 아래에서 추론 소스 변경을 선택해 주세요.",
                 if host.is_empty() {
-                    "(no URL set)"
+                    loc!(en: "(no URL set)", ko: "(URL이 설정되지 않음)")
                 } else {
-                    host.as_str()
+                    host.clone()
                 }
             ));
             return;
@@ -1228,7 +1277,9 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
         if let Some((engine, host)) = &plan.engine_host {
             if let Err(e) = set_engine_host_in_config(engine, host) {
                 let mut s = status.lock().await;
-                s.error = Some(format!("Could not write engine config: {}", e));
+                s.error = Some(
+                    loc!(en: "Could not write engine config: {}", ko: "엔진 설정을 저장하지 못했어요: {}", e),
+                );
                 return;
             }
         }
@@ -1236,7 +1287,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
             let mut s = status.lock().await;
             s.ollama_ready = true;
             s.model_ready = true;
-            s.detail = "Connected to custom endpoint.".into();
+            s.detail = loc!(en: "Connected to custom endpoint.", ko: "사용자 지정 엔드포인트에 연결됐어요.");
         }
     }
 
@@ -1244,7 +1295,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
     {
         let mut s = status.lock().await;
         s.phase = "server".into();
-        s.detail = "Starting API server...".into();
+        s.detail = loc!(en: "Starting API server...", ko: "API 서버를 시작하는 중...");
     }
 
     let uv_bin = resolve_bin("uv");
@@ -1256,26 +1307,26 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
     if !std::path::Path::new(&uv_bin).exists() && uv_bin == "uv" {
         let mut s = status.lock().await;
         #[cfg(target_os = "windows")]
-        let msg = "Could not find 'uv' (Python package manager). \
+        let msg = loc!(en: "Could not find 'uv' (Python package manager). \
                    To install on Windows, open PowerShell and run:\n\n\
                    powershell -ExecutionPolicy Bypass -c \"irm https://astral.sh/uv/install.ps1 | iex\"\n\n\
                    Then close and relaunch this app. \
                    (If the install completes but the app still can't find uv, \
-                   you may need to log out and back in so PATH refreshes.)";
+                   you may need to log out and back in so PATH refreshes.)", ko: "'uv'(Python 패키지 관리자)를 찾지 못했어요. Windows에서 설치하려면 PowerShell을 열고 다음을 실행하세요:\n\npowershell -ExecutionPolicy Bypass -c \"irm https://astral.sh/uv/install.ps1 | iex\"\n\n그런 다음 이 앱을 닫았다가 다시 실행해 주세요. (설치가 끝났는데도 uv를 찾지 못하면 PATH가 갱신되도록 로그아웃했다가 다시 로그인해야 할 수 있어요.)");
         #[cfg(target_os = "macos")]
-        let msg = "Could not find 'uv' (Python package manager). \
+        let msg = loc!(en: "Could not find 'uv' (Python package manager). \
                    To install on macOS, open Terminal and run:\n\n\
                    curl -LsSf https://astral.sh/uv/install.sh | sh\n\n\
-                   Then relaunch this app.";
+                   Then relaunch this app.", ko: "'uv'(Python 패키지 관리자)를 찾지 못했어요. macOS에서 설치하려면 터미널을 열고 다음을 실행하세요:\n\ncurl -LsSf https://astral.sh/uv/install.sh | sh\n\n그런 다음 이 앱을 다시 실행해 주세요.");
         #[cfg(target_os = "linux")]
-        let msg = "Could not find 'uv' (Python package manager). \
+        let msg = loc!(en: "Could not find 'uv' (Python package manager). \
                    To install on Linux, open a terminal and run:\n\n\
                    curl -LsSf https://astral.sh/uv/install.sh | sh\n\n\
-                   Then relaunch this app.";
+                   Then relaunch this app.", ko: "'uv'(Python 패키지 관리자)를 찾지 못했어요. Linux에서 설치하려면 터미널을 열고 다음을 실행하세요:\n\ncurl -LsSf https://astral.sh/uv/install.sh | sh\n\n그런 다음 이 앱을 다시 실행해 주세요.");
         #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-        let msg = "Could not find 'uv' (Python package manager). \
-                   Install it from https://astral.sh/uv then relaunch.";
-        s.error = Some(msg.into());
+        let msg = loc!(en: "Could not find 'uv' (Python package manager). \
+                   Install it from https://astral.sh/uv then relaunch.", ko: "'uv'(Python 패키지 관리자)를 찾지 못했어요. https://astral.sh/uv에서 설치한 뒤 다시 실행해 주세요.");
+        s.error = Some(msg);
         return;
     }
 
@@ -1288,11 +1339,8 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
         // Check that git is installed
         if !std::path::Path::new(&git_bin).exists() && git_bin == "git" {
             let mut s = status.lock().await;
-            s.error = Some(
-                "Could not find 'git'. \
-                 Install it from https://git-scm.com then relaunch."
-                    .into(),
-            );
+            s.error = Some(loc!(en: "Could not find 'git'. \
+                 Install it from https://git-scm.com then relaunch.", ko: "'git'을 찾지 못했어요. https://git-scm.com에서 설치한 뒤 다시 실행해 주세요."));
             return;
         }
 
@@ -1302,9 +1350,10 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
         // If the directory exists but is not a valid project, don't overwrite
         if target_path.exists() && !target_path.join("pyproject.toml").exists() {
             let mut s = status.lock().await;
-            s.error = Some(format!(
-                "{} exists but is not a valid OpenJarvis project. \
+            s.error = Some(loc!(
+                en: "{} exists but is not a valid OpenJarvis project. \
                  Remove it and relaunch, or set OPENJARVIS_ROOT to the correct path.",
+                ko: "{} 폴더가 있지만 올바른 OpenJarvis 프로젝트가 아니에요. 폴더를 지우고 다시 실행하거나 OPENJARVIS_ROOT를 올바른 경로로 설정해 주세요.",
                 clone_target,
             ));
             return;
@@ -1312,7 +1361,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
 
         {
             let mut s = status.lock().await;
-            s.detail = "Downloading OpenJarvis (first launch)...".into();
+            s.detail = loc!(en: "Downloading OpenJarvis (first launch)...", ko: "OpenJarvis 다운로드 중 (첫 실행)...");
         }
 
         let mut clone_cmd = tokio::process::Command::new(&git_bin);
@@ -1337,9 +1386,10 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
                 Ok(output) => {
                     let stderr = String::from_utf8_lossy(&output.stderr);
                     let mut s = status.lock().await;
-                    s.error = Some(format!(
-                        "Failed to download OpenJarvis: {}. \
+                    s.error = Some(loc!(
+                        en: "Failed to download OpenJarvis: {}. \
                          Clone manually: git clone https://github.com/open-jarvis/OpenJarvis.git {}",
+                        ko: "OpenJarvis를 다운로드하지 못했어요: {}. 직접 클론해 주세요: git clone https://github.com/open-jarvis/OpenJarvis.git {}",
                         stderr.trim(),
                         clone_target,
                     ));
@@ -1347,9 +1397,10 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
                 }
                 Err(e) => {
                     let mut s = status.lock().await;
-                    s.error = Some(format!(
-                        "Failed to download OpenJarvis: {}. \
+                    s.error = Some(loc!(
+                        en: "Failed to download OpenJarvis: {}. \
                          Clone manually: git clone https://github.com/open-jarvis/OpenJarvis.git {}",
+                        ko: "OpenJarvis를 다운로드하지 못했어요: {}. 직접 클론해 주세요: git clone https://github.com/open-jarvis/OpenJarvis.git {}",
                         e, clone_target,
                     ));
                     return;
@@ -1357,9 +1408,10 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
             },
             Err(e) => {
                 let mut s = status.lock().await;
-                s.error = Some(format!(
-                    "Could not run git: {}. \
+                s.error = Some(loc!(
+                    en: "Could not run git: {}. \
                      Install git from https://git-scm.com then relaunch.",
+                    ko: "git을 실행하지 못했어요: {}. https://git-scm.com에서 git을 설치한 뒤 다시 실행해 주세요.",
                     e,
                 ));
                 return;
@@ -1425,16 +1477,18 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
                     match pending_rollback.staged_credential_present() {
                         Ok(true) => {
                             let mut s = status.lock().await;
-                            s.error = Some(format!(
-                                "An API server is already running on port {}, but OpenJarvis cannot securely apply your new inference API key to a server it did not start. Stop that server, then try setup again.",
+                            s.error = Some(loc!(
+                                en: "An API server is already running on port {}, but OpenJarvis cannot securely apply your new inference API key to a server it did not start. Stop that server, then try setup again.",
+                                ko: "포트 {}에서 이미 API 서버가 실행 중이에요. OpenJarvis가 시작하지 않은 서버에는 새 추론 API 키를 안전하게 적용할 수 없어요. 그 서버를 멈춘 뒤 설정을 다시 시도해 주세요.",
                                 JARVIS_PORT,
                             ));
                             return;
                         }
                         Err(err) => {
                             let mut s = status.lock().await;
-                            s.error = Some(format!(
-                                "Could not verify the staged inference API key: {}",
+                            s.error = Some(loc!(
+                                en: "Could not verify the staged inference API key: {}",
+                                ko: "준비된 추론 API 키를 확인하지 못했어요: {}",
                                 err
                             ));
                             return;
@@ -1447,7 +1501,9 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
                     // false otherwise because we skipped those steps).
                     if let Err(err) = pending_rollback.confirm(&mut cfg) {
                         let mut s = status.lock().await;
-                        s.error = Some(format!("Could not confirm inference setup: {}", err));
+                        s.error = Some(
+                            loc!(en: "Could not confirm inference setup: {}", ko: "추론 설정을 확정하지 못했어요: {}", err),
+                        );
                         return;
                     }
                     let mut s = status.lock().await;
@@ -1462,11 +1518,12 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
             }
             Ok(resp) if resp.status() == reqwest::StatusCode::SERVICE_UNAVAILABLE => {
                 let mut s = status.lock().await;
-                s.error = Some(format!(
-                    "An API server is already running on port {} but its \
+                s.error = Some(loc!(
+                    en: "An API server is already running on port {} but its \
                      inference engine isn't ready (HTTP 503). If this is your \
                      `jarvis serve`, wait for it to finish loading and relaunch. \
                      Otherwise, stop that service or change the port.",
+                    ko: "포트 {}에서 이미 API 서버가 실행 중이지만 추론 엔진이 준비되지 않았어요 (HTTP 503). 직접 실행한 `jarvis serve`라면 로딩이 끝날 때까지 기다렸다가 다시 실행해 주세요. 아니라면 그 서비스를 멈추거나 포트를 바꿔 주세요.",
                     JARVIS_PORT,
                 ));
                 return;
@@ -1476,10 +1533,11 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
                 // a 4xx-returning instance) is on our port. Don't kill it —
                 // give the user actionable info instead.
                 let mut s = status.lock().await;
-                s.error = Some(format!(
-                    "Port {} is already in use by another service (it answered \
+                s.error = Some(loc!(
+                    en: "Port {} is already in use by another service (it answered \
                      /health with HTTP {}). Stop that service or change the \
                      OpenJarvis port, then relaunch.\n\nTo identify it:\n  {}",
+                    ko: "포트 {}을(를) 다른 서비스가 사용 중이에요 (/health에 HTTP {}로 응답). 그 서비스를 멈추거나 OpenJarvis 포트를 바꾼 뒤 다시 실행해 주세요.\n\n어떤 서비스인지 확인하려면:\n  {}",
                     JARVIS_PORT,
                     resp.status(),
                     port_owner_hint(),
@@ -1523,7 +1581,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
     // boot so users don't restart the app thinking it's stuck.
     {
         let mut s = status.lock().await;
-        s.detail = "Installing dependencies (uv sync — may take 1-2 min on first boot)...".into();
+        s.detail = loc!(en: "Installing dependencies (uv sync — may take 1-2 min on first boot)...", ko: "의존성 설치 중 (uv sync — 첫 실행 시 1~2분 걸릴 수 있어요)...");
     }
     let mut sync_cmd = tokio::process::Command::new(&uv_bin);
     sync_cmd
@@ -1573,7 +1631,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
 
     {
         let mut s = status.lock().await;
-        s.detail = "Verifying Rust extension (openjarvis_rust)...".into();
+        s.detail = loc!(en: "Verifying Rust extension (openjarvis_rust)...", ko: "Rust 확장(openjarvis_rust) 확인 중...");
     }
     if let Err(err) = verify_openjarvis_rust_extension(root, &uv_bin).await {
         let mut s = status.lock().await;
@@ -1583,7 +1641,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
 
     {
         let mut s = status.lock().await;
-        s.detail = format!("Starting API server from {}...", root.display());
+        s.detail = loc!(en: "Starting API server from {}...", ko: "{}에서 API 서버를 시작하는 중...", root.display());
     }
 
     let mut cmd = tokio::process::Command::new(&uv_bin);
@@ -1641,9 +1699,10 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
         }
         Err(e) => {
             let mut s = status.lock().await;
-            s.error = Some(format!(
-                "Could not start jarvis server: {}. \
+            s.error = Some(loc!(
+                en: "Could not start jarvis server: {}. \
                  Make sure uv is installed (https://astral.sh/uv) and the OpenJarvis repo is cloned at {}",
+                ko: "jarvis 서버를 시작하지 못했어요: {}. uv가 설치되어 있는지(https://astral.sh/uv), OpenJarvis 저장소가 {}에 클론되어 있는지 확인해 주세요.",
                 e,
                 root.display(),
             ));
@@ -1656,12 +1715,13 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
         JarvisStartResult::Ready => {}
         JarvisStartResult::ServiceUnavailable(body) => {
             let mut s = status.lock().await;
-            s.error = Some(format!(
-                "Jarvis server is running but the inference engine is not available \
+            s.error = Some(loc!(
+                en: "Jarvis server is running but the inference engine is not available \
                  (HTTP 503). This usually means the configured model couldn't be loaded.\n\n\
                  Check the server logs, or run 'uv run jarvis serve --port {}{}' \
                  from {} to see the engine error.\n\n\
                  Server response:\n{}",
+                ko: "Jarvis 서버는 실행 중이지만 추론 엔진을 사용할 수 없어요 (HTTP 503). 보통 설정된 모델을 불러오지 못했다는 뜻이에요.\n\n서버 로그를 확인하거나 {2}에서 'uv run jarvis serve --port {0}{1}'를 실행해 엔진 오류를 확인해 주세요.\n\n서버 응답:\n{3}",
                 JARVIS_PORT,
                 // Show the args actually passed (after `serve --port <port>`),
                 // including any post-fallback `--model` override.
@@ -1684,19 +1744,21 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
                 .unwrap_or_else(|| "unknown".into());
             let mut s = status.lock().await;
             s.error = Some(if stderr.is_empty() {
-                format!(
-                    "Jarvis server exited (code {}) before becoming ready.\n\n\
+                loc!(
+                    en: "Jarvis server exited (code {}) before becoming ready.\n\n\
                      No stderr output. Check that:\n\
                      1. uv is installed ({})\n\
                      2. The OpenJarvis repo is at {}\n\
                      3. 'uv sync' completes in that directory",
+                    ko: "Jarvis 서버가 준비되기 전에 종료됐어요 (코드 {}).\n\nstderr 출력이 없어요. 다음을 확인해 주세요:\n1. uv가 설치되어 있는지 ({})\n2. OpenJarvis 저장소가 {}에 있는지\n3. 그 폴더에서 'uv sync'가 끝까지 실행되는지",
                     code_str,
                     uv_bin,
                     root.display(),
                 )
             } else {
-                format!(
-                    "Jarvis server exited (code {}) before becoming ready.\n\nStderr:\n{}",
+                loc!(
+                    en: "Jarvis server exited (code {}) before becoming ready.\n\nStderr:\n{}",
+                    ko: "Jarvis 서버가 준비되기 전에 종료됐어요 (코드 {}).\n\nStderr:\n{}",
                     code_str, stderr,
                 )
             });
@@ -1706,17 +1768,19 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
             let stderr = read_jarvis_stderr_tail(&backend).await;
             let mut s = status.lock().await;
             s.error = Some(if stderr.is_empty() {
-                format!(
-                    "Jarvis server did not become ready within 10 minutes. Check that:\n\
+                loc!(
+                    en: "Jarvis server did not become ready within 10 minutes. Check that:\n\
                      1. uv is installed ({})\n\
                      2. The OpenJarvis repo is at {}\n\
                      3. Run 'uv sync' in that directory",
+                    ko: "Jarvis 서버가 10분 안에 준비되지 않았어요. 다음을 확인해 주세요:\n1. uv가 설치되어 있는지 ({})\n2. OpenJarvis 저장소가 {}에 있는지\n3. 그 폴더에서 'uv sync'를 실행해 보세요",
                     uv_bin,
                     root.display(),
                 )
             } else {
-                format!(
-                    "Jarvis server did not become ready within 10 minutes.\n\nStderr:\n{}",
+                loc!(
+                    en: "Jarvis server did not become ready within 10 minutes.\n\nStderr:\n{}",
+                    ko: "Jarvis 서버가 10분 안에 준비되지 않았어요.\n\nStderr:\n{}",
                     stderr,
                 )
             });
@@ -1726,7 +1790,9 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
 
     if let Err(err) = pending_rollback.confirm(&mut cfg) {
         let mut s = status.lock().await;
-        s.error = Some(format!("Could not confirm inference setup: {}", err));
+        s.error = Some(
+            loc!(en: "Could not confirm inference setup: {}", ko: "추론 설정을 확정하지 못했어요: {}", err),
+        );
         return;
     }
 
@@ -1734,7 +1800,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
         let mut s = status.lock().await;
         s.server_ready = true;
         s.phase = "ready".into();
-        s.detail = "All systems ready.".into();
+        s.detail = loc!(en: "All systems ready.", ko: "모든 준비가 끝났어요.");
     }
 
     // Phase 4: done. We intentionally do NOT auto-pull the rest of the
@@ -1772,7 +1838,9 @@ async fn start_backend(
 ) -> Result<(), String> {
     if read_configured_inference_config().is_none() {
         *status.lock().await = SetupStatus::default();
-        return Err("Choose an inference source before starting OpenJarvis.".into());
+        return Err(
+            loc!(en: "Choose an inference source before starting OpenJarvis.", ko: "OpenJarvis를 시작하기 전에 추론 소스를 선택해 주세요."),
+        );
     }
     let b = backend.inner().clone();
     let s = status.inner().clone();
@@ -2502,10 +2570,14 @@ async fn set_inference_source(
         .filter(|key| !key.is_empty());
     if let SourceKind::Custom = cfg.kind {
         if cfg.host.is_none() {
-            return Err("A server URL is required for a custom endpoint.".into());
+            return Err(
+                loc!(en: "A server URL is required for a custom endpoint.", ko: "사용자 지정 엔드포인트에는 서버 URL이 필요해요."),
+            );
         }
         if cfg.model.as_deref().unwrap_or("").is_empty() {
-            return Err("A model name is required for a custom endpoint.".into());
+            return Err(
+                loc!(en: "A model name is required for a custom endpoint.", ko: "사용자 지정 엔드포인트에는 모델 이름이 필요해요."),
+            );
         }
     }
 
@@ -2520,9 +2592,9 @@ async fn set_inference_source(
 /// Pull a model via Ollama (called from frontend download button).
 #[tauri::command]
 async fn pull_ollama_model(model_name: String) -> Result<serde_json::Value, String> {
-    pull_model(&model_name)
-        .await
-        .map_err(|e| format!("Failed to pull {}: {}", model_name, e))?;
+    pull_model(&model_name).await.map_err(
+        |e| loc!(en: "Failed to pull {}: {}", ko: "{} 다운로드에 실패했어요: {}", model_name, e),
+    )?;
     Ok(serde_json::json!({"status": "ok", "model": model_name}))
 }
 
@@ -2539,9 +2611,11 @@ async fn delete_ollama_model(model_name: String) -> Result<serde_json::Value, St
         .json(&serde_json::json!({"name": model_name}))
         .send()
         .await
-        .map_err(|e| format!("Delete failed: {}", e))?;
+        .map_err(|e| loc!(en: "Delete failed: {}", ko: "삭제에 실패했어요: {}", e))?;
     if !resp.status().is_success() {
-        return Err(format!("Delete returned status {}", resp.status()));
+        return Err(
+            loc!(en: "Delete returned status {}", ko: "삭제 요청이 상태 {}을(를) 반환했어요", resp.status()),
+        );
     }
     Ok(serde_json::json!({"status": "deleted", "model": model_name}))
 }
@@ -2583,6 +2657,69 @@ struct InferenceConfig {
 
 fn legacy_config_is_confirmed() -> bool {
     true
+}
+
+// ---------------------------------------------------------------------------
+// UI locale for native (tray) strings
+// ---------------------------------------------------------------------------
+//
+// The webview owns the language setting (localStorage). It mirrors the choice
+// here through `set_ui_locale` so native strings such as the tray menu follow
+// it, and we persist it to ~/.openjarvis/ui-locale so the tray is right on the
+// next launch before the webview loads. Korean is the default.
+
+const DEFAULT_UI_LOCALE: &str = "ko";
+
+fn ui_locale_path() -> std::path::PathBuf {
+    std::path::PathBuf::from(home_dir())
+        .join(".openjarvis")
+        .join("ui-locale")
+}
+
+fn normalize_ui_locale(raw: &str) -> &'static str {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "en" | "en-us" | "en_us" => "en",
+        _ => DEFAULT_UI_LOCALE,
+    }
+}
+
+fn read_ui_locale() -> &'static str {
+    std::fs::read_to_string(ui_locale_path())
+        .map(|s| normalize_ui_locale(&s))
+        .unwrap_or(DEFAULT_UI_LOCALE)
+}
+
+/// Native strings by key, for the given locale.
+fn native_text(locale: &str, key: &str) -> &'static str {
+    match (locale, key) {
+        ("en", "show") => "Show / Hide",
+        ("en", "health") => "Health: starting...",
+        ("en", "quit") => "Quit OpenJarvis",
+        (_, "show") => "보이기 / 숨기기",
+        (_, "health") => "상태: 시작 중...",
+        (_, "quit") => "OpenJarvis 종료",
+        _ => "",
+    }
+}
+
+/// Tray menu items whose labels follow the UI locale.
+struct TrayItems(Vec<(&'static str, MenuItem<tauri::Wry>)>);
+
+#[tauri::command]
+fn set_ui_locale(app: tauri::AppHandle, locale: String) -> Result<String, String> {
+    let locale = normalize_ui_locale(&locale);
+    let path = ui_locale_path();
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    std::fs::write(&path, locale).map_err(|e| e.to_string())?;
+    UI_ENGLISH.store(locale == "en", std::sync::atomic::Ordering::Relaxed);
+    if let Some(items) = app.try_state::<TrayItems>() {
+        for (key, item) in items.0.iter() {
+            let _ = item.set_text(native_text(locale, key));
+        }
+    }
+    Ok(locale.to_string())
 }
 
 /// Path to the inference-source config (~/.openjarvis/inference.json).
@@ -3395,11 +3532,18 @@ pub fn run() {
         }))
         .setup(move |app| {
             // System tray
-            let show = MenuItemBuilder::with_id("show", "Show / Hide").build(app)?;
-            let health = MenuItemBuilder::with_id("health", "Health: starting...")
+            let locale = read_ui_locale();
+            UI_ENGLISH.store(locale == "en", std::sync::atomic::Ordering::Relaxed);
+            let show = MenuItemBuilder::with_id("show", native_text(locale, "show")).build(app)?;
+            let health = MenuItemBuilder::with_id("health", native_text(locale, "health"))
                 .enabled(false)
                 .build(app)?;
-            let quit = MenuItemBuilder::with_id("quit", "Quit OpenJarvis").build(app)?;
+            let quit = MenuItemBuilder::with_id("quit", native_text(locale, "quit")).build(app)?;
+            app.manage(TrayItems(vec![
+                ("show", show.clone()),
+                ("health", health.clone()),
+                ("quit", quit.clone()),
+            ]));
 
             let menu = MenuBuilder::new(app)
                 .item(&show)
@@ -3434,7 +3578,11 @@ pub fn run() {
             // Create native macOS overlay panel
             #[cfg(target_os = "macos")]
             unsafe {
-                native_overlay::create(include_str!("overlay.html"), JARVIS_PORT);
+                let overlay_html = include_str!("overlay.html").replace(
+                    "/*__OJ_LOCALE__*/",
+                    &format!("window.__OJ_LOCALE__='{}';", locale),
+                );
+                native_overlay::create(&overlay_html, JARVIS_PORT);
             }
 
             // Register Cmd+Shift+Space to toggle the overlay
@@ -3495,6 +3643,7 @@ pub fn run() {
             toggle_overlay,
             hide_overlay,
             get_overlay_conversation,
+            set_ui_locale,
         ])
         .build(tauri::generate_context!())
         .expect("error while building OpenJarvis Desktop")
@@ -3530,6 +3679,25 @@ mod tests {
     use std::collections::HashMap;
     use std::path::Path;
     use std::sync::Mutex as StdMutex;
+
+    #[test]
+    fn ui_locale_defaults_to_korean_and_accepts_english() {
+        assert_eq!(super::normalize_ui_locale("en"), "en");
+        assert_eq!(super::normalize_ui_locale(" EN-US\n"), "en");
+        assert_eq!(super::normalize_ui_locale("ko"), "ko");
+        assert_eq!(super::normalize_ui_locale("fr"), "ko");
+        assert_eq!(super::normalize_ui_locale(""), "ko");
+    }
+
+    #[test]
+    fn tray_labels_are_localized() {
+        assert_eq!(super::native_text("ko", "quit"), "OpenJarvis 종료");
+        assert_eq!(super::native_text("en", "quit"), "Quit OpenJarvis");
+        for key in ["show", "health", "quit"] {
+            assert!(!super::native_text("ko", key).is_empty());
+            assert!(!super::native_text("en", key).is_empty());
+        }
+    }
 
     #[test]
     fn atlas_cloud_key_is_loaded_with_managed_desktop_keys() {

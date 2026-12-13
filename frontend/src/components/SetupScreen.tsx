@@ -20,27 +20,6 @@ const STEPS = [
 
 type StepKey = (typeof STEPS)[number]['key'];
 
-// Progress messages come from the desktop (Rust) backend in English. Map the
-// known ones to the active locale; unknown messages pass through unchanged.
-const SETUP_DETAIL_PATTERNS: [RegExp, string][] = [
-  [/^Checking for (.+)\.\.\.$/, 'Checking for {{v}}...'],
-  [/^Downloading (.+)\.\.\. \(this may take a minute\)$/, 'Downloading {{v}}... (this may take a minute)'],
-  [/^Downloading (.+)\.\.\.$/, 'Downloading {{v}}...'],
-  [/^Using installed model (.+)\.$/, 'Using installed model {{v}}.'],
-  [/^Connecting to (.+)\.\.\.$/, 'Connecting to {{v}}...'],
-  [/^Starting API server from (.+)\.\.\.$/, 'Starting API server from {{v}}...'],
-];
-
-function translateSetupDetail(detail: string): string {
-  const exact = t(detail);
-  if (exact !== detail) return exact;
-  for (const [re, key] of SETUP_DETAIL_PATTERNS) {
-    const m = detail.match(re);
-    if (m) return t(key, { v: m[1] });
-  }
-  return detail;
-}
-
 function StepRow({
   icon: Icon,
   label,
@@ -225,7 +204,7 @@ export function SetupScreen({ onReady }: { onReady: () => void }) {
               active={activeStep === step.key}
               detail={
                 activeStep === step.key && status?.detail
-                  ? translateSetupDetail(status.detail)
+                  ? status.detail
                   : step.detail
               }
             />
