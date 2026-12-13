@@ -190,6 +190,8 @@ speech = [
     "soundfile>=0.12",
 ]
 speech-deepgram = ["deepgram-sdk>=3.0"]
+# Hands-free wake word (`jarvis chat --listen`, [speech.wake] backend = "openwakeword").
+wakeword = ["openwakeword>=0.6"]
 eval-wandb = ["wandb>=0.17"]
 eval-sheets = ["gspread>=6.0", "google-auth>=2.0"]
 mining-pearl-cpu = [
