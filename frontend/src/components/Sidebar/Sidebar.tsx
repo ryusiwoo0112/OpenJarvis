@@ -17,9 +17,10 @@ import {
   Loader2,
   ScrollText,
   Database,
+  ScanFace,
 } from 'lucide-react';
 import { ConversationList } from './ConversationList';
-import { useAppStore } from '../../lib/store';
+import { useAppStore, type ThemeMode } from '../../lib/store';
 import { t } from '../../i18n';
 
 export function Sidebar() {
@@ -39,8 +40,13 @@ export function Sidebar() {
   const settings = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
 
-  const ThemeIcon = settings.theme === 'light' ? Sun : settings.theme === 'dark' ? Moon : Monitor;
-  const nextTheme = settings.theme === 'light' ? 'dark' : settings.theme === 'dark' ? 'system' : 'light';
+  const ThemeIcon =
+    settings.theme === 'light' ? Sun
+    : settings.theme === 'dark' ? Moon
+    : settings.theme === 'hud' ? ScanFace
+    : Monitor;
+  const THEME_CYCLE: ThemeMode[] = ['hud', 'light', 'dark', 'system'];
+  const nextTheme = THEME_CYCLE[(THEME_CYCLE.indexOf(settings.theme) + 1) % THEME_CYCLE.length];
 
   const messages = useAppStore((s) => s.messages);
   const handleNewChat = () => {

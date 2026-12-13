@@ -9,6 +9,9 @@ import { stripThinkTags } from '../../lib/message-text';
 import { Sparkles, PanelRightOpen, PanelRightClose, Database, MessageSquare, X } from 'lucide-react';
 import { listConnectors } from '../../lib/connectors-api';
 import { t } from '../../i18n';
+import { useCoreState, useIsHud } from '../../lib/hud';
+import { HudCore, coreStateLabel } from '../Hud/HudCore';
+import { HudHome } from '../Hud/HudHome';
 
 function getGreeting(): string {
   const hour = new Date().getHours();
@@ -24,6 +27,8 @@ export function ChatArea() {
   const systemPanelOpen = useAppStore((s) => s.systemPanelOpen);
   const toggleSystemPanel = useAppStore((s) => s.toggleSystemPanel);
   const navigate = useNavigate();
+  const isHud = useIsHud();
+  const coreState = useCoreState();
   const listRef = useRef<HTMLDivElement>(null);
   const shouldAutoScroll = useRef(true);
   const wasStreaming = useRef(false);
@@ -137,6 +142,12 @@ export function ChatArea() {
     <div className="flex flex-col h-full">
       {/* Toggle bar */}
       <div className="flex items-center justify-end px-3 py-1.5 shrink-0">
+        {isHud && !isEmpty && (
+          <div className="hud-mini-core mr-auto">
+            <HudCore state={coreState} size={48} showLabel={false} />
+            <span className="hud-mini-core-label">{coreStateLabel(coreState)}</span>
+          </div>
+        )}
         <button
           onClick={toggleSystemPanel}
           className="p-1.5 rounded-md transition-colors cursor-pointer"
@@ -181,7 +192,9 @@ export function ChatArea() {
         onScroll={handleScroll}
         className="flex-1 overflow-y-auto"
       >
-        {isEmpty ? (
+        {isEmpty && isHud ? (
+          <HudHome greeting={getGreeting()} />
+        ) : isEmpty ? (
           <div className="flex flex-col items-center justify-center h-full px-4">
             <div
               className="w-12 h-12 rounded-2xl flex items-center justify-center mb-4"

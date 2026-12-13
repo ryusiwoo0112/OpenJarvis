@@ -6,6 +6,9 @@ import { SystemPulse } from './SystemPulse';
 import { useAppStore } from '../lib/store';
 import { checkHealth } from '../lib/api';
 import { t } from '../i18n';
+import { useHudStore, useIsHud } from '../lib/hud';
+import { HudTopBar } from './Hud/HudTopBar';
+import { HudBoot } from './Hud/HudBoot';
 
 export function Layout() {
   const sidebarOpen = useAppStore((s) => s.sidebarOpen);
@@ -23,12 +26,20 @@ export function Layout() {
     };
   }, []);
 
+  useEffect(() => {
+    useHudStore.getState().setApiReachable(apiReachable);
+  }, [apiReachable]);
+
   const navigate = useNavigate();
+  const isHud = useIsHud();
 
   return (
     <div className="flex flex-col h-full w-full overflow-hidden relative" style={{ paddingTop: '3px' }}>
       <div className="hud-backdrop" aria-hidden="true" />
+      {isHud && <div className="hud-scanlines" aria-hidden="true" />}
+      {isHud && <HudBoot />}
       <SystemPulse apiReachable={apiReachable} />
+      {isHud && <HudTopBar apiReachable={apiReachable} />}
       <ApprovalBell />
 
       {/* Health check banner */}
