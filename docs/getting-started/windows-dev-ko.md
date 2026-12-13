@@ -37,6 +37,8 @@ uv run jarvis chat       # 터미널 한국어 대화
 uv run jarvis gui        # 브라우저 UI (API :8000 + Vite :5173)
 ```
 
+단계별 실행·테스트 순서는 [실행 및 테스트 순서](windows-run-test-ko.md)를 보세요.
+
 ## 설치되는 것과 이유
 
 저장소의 실제 요구사항(`pyproject.toml`, `rust/rust-toolchain.toml`, `frontend/package.json`)에 맞췄습니다.
