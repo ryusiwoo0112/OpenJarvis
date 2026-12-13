@@ -1,6 +1,7 @@
 import { Volume2, Square } from 'lucide-react';
 import { useTts } from '../../hooks/useTts';
 import { useAppStore } from '../../lib/store';
+import { t } from '../../i18n';
 
 interface Props {
   messageId: string;
@@ -32,12 +33,12 @@ export function SpeakMessageButton({ messageId, content }: Props) {
         title={
           messageError ||
           (isMine && state === 'loading'
-            ? 'Synthesizing...'
+            ? t('Synthesizing...')
             : isMine && state === 'speaking'
-              ? 'Stop'
-              : 'Read aloud')
+              ? t('Stop')
+              : t('Read aloud'))
         }
-        aria-label={busy ? 'Stop reading message' : 'Read message aloud'}
+        aria-label={busy ? t('Stop reading message') : t('Read message aloud')}
       >
         {busy ? <Square size={14} /> : <Volume2 size={14} />}
       </button>

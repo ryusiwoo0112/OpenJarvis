@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { transcribeAudio, fetchSpeechHealth } from '../lib/api';
 
@@ -22,7 +23,7 @@ export function useSpeech() {
     setError(null);
 
     if (!navigator.mediaDevices?.getUserMedia) {
-      setError('Microphone not supported in this browser');
+      setError(t('Microphone not supported in this browser'));
       return;
     }
 
@@ -41,7 +42,7 @@ export function useSpeech() {
       mediaRecorderRef.current = recorder;
       setState('recording');
     } catch (err) {
-      setError('Microphone access denied');
+      setError(t('Microphone access denied'));
       setState('idle');
     }
   }, []);
@@ -50,7 +51,7 @@ export function useSpeech() {
     return new Promise((resolve, reject) => {
       const recorder = mediaRecorderRef.current;
       if (!recorder || recorder.state !== 'recording') {
-        reject(new Error('Not recording'));
+        reject(new Error(t('Not recording')));
         return;
       }
 
@@ -70,7 +71,7 @@ export function useSpeech() {
           resolve(result.text);
         } catch (err) {
           setState('idle');
-          const msg = err instanceof Error ? err.message : 'Transcription failed';
+          const msg = err instanceof Error ? err.message : t('Transcription failed');
           setError(msg);
           reject(err);
         }

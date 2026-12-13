@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ChevronDown, ChevronRight, Loader2, CheckCircle2, XCircle } from 'lucide-react';
 import type { ToolCallInfo } from '../../types';
 import { serializeToolCallArguments } from '../../lib/tool-call';
+import { t } from '../../i18n';
 
 interface Props {
   toolCall: ToolCallInfo;
@@ -110,7 +111,7 @@ export function ToolCallCard({ toolCall }: Props) {
                   marginBottom: 3,
                 }}
               >
-                args
+                {t('args')}
               </div>
               <pre
                 className="p-1.5 rounded overflow-auto"
@@ -139,7 +140,7 @@ export function ToolCallCard({ toolCall }: Props) {
                   marginBottom: 3,
                 }}
               >
-                result
+                {t('result')}
               </div>
               <pre
                 className="p-1.5 rounded overflow-auto"

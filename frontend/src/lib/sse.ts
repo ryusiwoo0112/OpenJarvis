@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { ResearchEvent, SSEEvent } from '../types';
 import { getBase, authHeaders } from './api';
 import { timeZoneHeaders } from './timezone';
@@ -23,7 +24,7 @@ export async function* streamChat(
   });
 
   if (!response.ok) {
-    throw new Error(`Chat request failed: ${response.status}`);
+    throw new Error(t('Chat request failed: {{status}}', { status: response.status }));
   }
 
   const reader = response.body!.getReader();
@@ -75,7 +76,7 @@ export async function* streamResearch(
   });
 
   if (!response.ok) {
-    throw new Error(`Research request failed: ${response.status}`);
+    throw new Error(t('Research request failed: {{status}}', { status: response.status }));
   }
 
   const reader = response.body!.getReader();

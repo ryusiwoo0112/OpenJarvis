@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="ko">
 <head>
 <meta charset="utf-8">
 <style>
@@ -157,6 +157,27 @@ html,body,:root{
 <script type="application/json" id="saved-data">__SAVED_MESSAGES__</script>
 <script type="application/json" id="cloud-data">__CLOUD_MODELS__</script>
 <script>
+// Minimal UI localization for the overlay window (Korean default, English fallback),
+// mirroring the main app's `openjarvis-locale` setting when it is readable here.
+/*__OJ_LOCALE__*/
+const OJ_LOCALE=(()=>{if(window.__OJ_LOCALE__)return window.__OJ_LOCALE__==='en'?'en':'ko';try{const v=localStorage.getItem('openjarvis-locale');return v==='en'?'en':'ko'}catch(e){return 'ko'}})();
+const OJ_KO={
+  'New conversation':'새 대화',
+  'loading...':'불러오는 중...',
+  'Ask Jarvis anything...':'Jarvis에게 무엇이든 물어보세요...',
+  'Send':'보내기',
+  'Local':'로컬',
+  'Cloud':'클라우드',
+  'Could not get a response. Is the backend running?':'응답을 받지 못했어요. 백엔드가 실행 중인지 확인하세요.'
+};
+function T(s){return OJ_LOCALE==='ko'&&OJ_KO[s]||s}
+document.documentElement.lang=OJ_LOCALE;
+document.getElementById('new-btn').title=T('New conversation');
+document.getElementById('send-btn').title=T('Send');
+document.getElementById('input').placeholder=T('Ask Jarvis anything...');
+document.querySelector('#model-select option').textContent=T('loading...');
+</script>
+<script>
 const input=document.getElementById('input');
 const sendBtn=document.getElementById('send-btn');
 const messagesEl=document.getElementById('messages');
@@ -190,12 +211,12 @@ fetch('/v1/models').then(r=>r.json()).then(d=>{
   const local=(Array.isArray(d)?d:(d.data||d.models||[])).map(m=>m.id||m.name).filter(Boolean);
   while(modelSelect.firstChild) modelSelect.removeChild(modelSelect.firstChild);
   if(local.length){
-    const g=document.createElement('optgroup');g.label='Local';
+    const g=document.createElement('optgroup');g.label=T('Local');
     local.forEach(id=>{const o=document.createElement('option');o.value=id;o.textContent=id;g.appendChild(o)});
     modelSelect.appendChild(g);
   }
   if(cloudModels.length){
-    const g=document.createElement('optgroup');g.label='Cloud';
+    const g=document.createElement('optgroup');g.label=T('Cloud');
     cloudModels.forEach(id=>{const o=document.createElement('option');o.value=id;o.textContent=id;g.appendChild(o)});
     modelSelect.appendChild(g);
   }
@@ -389,7 +410,7 @@ async function send(){
     }
   }catch(e){
     if(e.name!=='AbortError'){
-      acc='Could not get a response. Is the backend running?';
+      acc=T('Could not get a response. Is the backend running?');
       b.textContent=acc;
     }
   }finally{
