@@ -26,6 +26,7 @@ git이 아직 없다면 `winget install Git.Git` 를 먼저 실행하고 새 창
 | `-SkipFrontend` | Node.js 와 `npm install` 생략 |
 | `-SkipModel` | 모델 다운로드 생략 |
 | `-SkipConfig` / `-ForceConfig` | 설정 파일 생성 생략 / 기존 파일을 백업하고 덮어쓰기 |
+| `-From 7` | 중간에 실패했을 때 그 단계부터 다시 실행 (1·3단계 확인은 항상 실행) |
 
 설치가 끝나면 **새 PowerShell 창**에서 확인합니다.
 
@@ -165,4 +166,8 @@ uv run ruff check src/ tests/; uv run ruff format src/ tests/
 | `Could not locate cudnn_ops64_9.dll` | 새 창에서 다시 시도. 그래도 안 되면 `[speech] device = "cpu"` 또는 [Purfview whisper-standalone-win](https://github.com/Purfview/whisper-standalone-win) 의 CUDA 라이브러리를 PATH 폴더에 복사 |
 | 대화가 느리고 GPU 사용률이 낮음 | `ollama ps` 에서 PROCESSOR가 `100% GPU` 인지 확인. CPU가 섞였으면 더 작은 모델이나 짧은 컨텍스트 사용 |
 | 한글이 깨져 보임 | Windows Terminal 사용 권장. 구형 콘솔은 `chcp 65001` |
+| `npm error code EBADENGINE` (node/npm 버전) | frontend는 Node 22.22 이상, npm 11.19 이상을 요구합니다 (`engine-strict`). 스크립트가 Node를 최신 LTS로 올리고, npm이 낮으면 `npx npm@11.19.0 install` 로 설치합니다. 수동으로는 `winget upgrade OpenJS.NodeJS.LTS` 후 새 창에서 `-From 7` |
+| `ollama pull` 이 중간에 실패 | 받은 부분은 이어받습니다. 스크립트가 5번까지 재시도하고, 그래도 안 되면 `ollama pull qwen3.5:9b` 를 직접 다시 실행. 모델이 "requires a newer version" 이라고 하면 `winget upgrade Ollama.Ollama` |
+| 나중에 `uv sync` 를 다시 했더니 STT가 CPU로 돌아감 | `uv sync` 는 lock에 없는 패키지(cuBLAS/cuDNN 휠)를 지웁니다. 같은 옵션으로 동기화한 뒤 `-From 6` 으로 6단계를 다시 실행 |
+| `huggingface_hub ... symlinks` 경고 | 동작에는 문제 없음. 디스크를 아끼려면 Windows 설정 → 개발자 모드 켜기 |
 | `npm install` 중 경로 길이 오류 | `git config --global core.longpaths true` 및 저장소를 짧은 경로(예: `C:\dev`)에 클론 |

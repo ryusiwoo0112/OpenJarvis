@@ -26,6 +26,10 @@
     .\deploy\windows\setup-dev-ko.ps1
 
 .EXAMPLE
+    # 중간에 실패했으면 그 단계부터 다시 실행
+    .\deploy\windows\setup-dev-ko.ps1 -From 7
+
+.EXAMPLE
     .\setup-dev-ko.ps1 -RepoDir D:\dev\OpenJarvis -Model qwen3.5:4b -SkipSpeech
 #>
 
@@ -41,7 +45,10 @@ param(
     [switch] $SkipFrontend,     # Node / npm install 생략
     [switch] $SkipModel,        # Ollama 모델 다운로드 생략
     [switch] $SkipConfig,       # ~/.openjarvis/config.toml 생성 생략
-    [switch] $ForceConfig       # 기존 config.toml 을 백업하고 덮어씀
+    [switch] $ForceConfig,      # 기존 config.toml 을 백업하고 덮어씀
+    # 이 단계부터 다시 시작 (1·3단계 확인은 항상 실행). 예: -From 7
+    [ValidateRange(1, 9)]
+    [int] $From = 1
 )
 
 $ErrorActionPreference = 'Stop'
@@ -62,6 +69,24 @@ function Update-PathFromRegistry {
     $cargoBin = Join-Path $HOME '.cargo\bin'
     if ((Test-Path $cargoBin) -and ($env:Path -notlike "*$cargoBin*")) { $env:Path = "$cargoBin;$env:Path" }
 }
+
+# -From 보다 앞 단계면 건너뜀
+function Test-Skip ([int] $n) {
+    if ($n -lt $From) { Write-Info "건너뜀 (-From $From)"; return $true }
+    return $false
+}
+
+# 'v22.15.0' / '10.9.2' 같은 문자열을 [version] 으로
+function ConvertTo-Version ([string] $s) {
+    $m = [regex]::Match($s, '\d+(\.\d+){1,3}')
+    if ($m.Success) { return [version]$m.Value }
+    return [version]'0.0'
+}
+
+# frontend/package.json engines: node >=22.22, npm >=11.19.0 <13
+$MinNode = [version]'22.22'
+$MinNpm  = [version]'11.19.0'
+$NpmPin  = '11.19.0'   # packageManager 필드와 같은 버전
 
 function Test-Command ($name) { [bool](Get-Command $name -ErrorAction SilentlyContinue) }
 
@@ -119,6 +144,7 @@ if (Test-Command nvidia-smi) {
 # ---------------------------------------------------------------------------
 Write-Step '2/9 개발 도구 설치 (winget)'
 # ---------------------------------------------------------------------------
+if (-not (Test-Skip 2)) {
 Install-WingetPackage -Id 'Git.Git'              -Command 'git'
 Install-WingetPackage -Id 'astral-sh.uv'         -Command 'uv'
 Install-WingetPackage -Id 'Rustlang.Rustup'      -Command 'rustup'
@@ -140,10 +166,24 @@ if (Test-MsvcLinker) {
     Write-Ok 'MSVC Build Tools 설치됨'
 }
 
-if ((Test-Command node) -and -not $SkipFrontend) {
-    $nodeVer = (& node --version).TrimStart('v')
-    if ([version]$nodeVer -lt [version]'22.22') {
-        Write-Warn2 "Node $nodeVer 은 frontend 요구사항(>=22.22)보다 낮습니다: winget upgrade OpenJS.NodeJS.LTS"
+} # end step 2
+
+# Node 버전은 -From 과 관계없이 frontend 단계 전에 항상 확인합니다.
+# 이미 깔려 있던 오래된 Node(예: 22.15)는 Install-WingetPackage 가 건너뛰므로 여기서 올립니다.
+if ((Test-Command node) -and -not $SkipFrontend -and $From -le 7) {
+    $nodeVer = ConvertTo-Version (& node --version)
+    if ($nodeVer -lt $MinNode) {
+        Write-Info "Node $nodeVer → 최신 LTS로 업그레이드 (frontend 요구: >= $MinNode)"
+        & winget upgrade --id OpenJS.NodeJS.LTS -e --silent --accept-source-agreements --accept-package-agreements
+        if ($LASTEXITCODE -ne 0) {
+            # winget 으로 설치한 Node가 아니면 upgrade 가 안 되므로 설치로 시도
+            & winget install --id OpenJS.NodeJS.LTS -e --silent --force --accept-source-agreements --accept-package-agreements
+        }
+        Update-PathFromRegistry
+        $nodeVer = ConvertTo-Version (& node --version)
+    }
+    if ($nodeVer -lt $MinNode) {
+        Write-Warn2 "Node $nodeVer 이 여전히 $MinNode 보다 낮습니다. nvm 등 다른 방법으로 설치한 Node가 PATH 앞에 있는지 확인하세요 (where.exe node)."
     } else { Write-Ok "Node $nodeVer" }
 }
 
@@ -170,15 +210,18 @@ Write-Ok "저장소: $RepoDir"
 # ---------------------------------------------------------------------------
 Write-Step '4/9 Rust 툴체인'
 # ---------------------------------------------------------------------------
+if (-not (Test-Skip 4)) {
 $toolchain = (Select-String -Path 'rust\rust-toolchain.toml' -Pattern 'channel\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
 & rustup toolchain install $toolchain --profile minimal --component rustfmt --component clippy
 if ($LASTEXITCODE -ne 0) { Stop-Setup "rustup toolchain install $toolchain 실패" }
 & rustup toolchain install stable --profile minimal   # Tauri(frontend/src-tauri) 빌드용
 Write-Ok "Rust $toolchain (+ stable)"
+} # end step 4
 
 # ---------------------------------------------------------------------------
 Write-Step '5/9 Python 의존성 (uv sync)'
 # ---------------------------------------------------------------------------
+if (-not (Test-Skip 5)) {
 # uv가 requires-python(>=3.11,<3.14)에 맞는 Python을 직접 받아 .venv를 만듭니다.
 # 3.12를 고정하는 이유: MeloTTS 의존성(mecab-python3 등)의 Windows 휠 호환성.
 $syncArgs = @('sync', '--python', '3.12', '--extra', 'dev', '--extra', 'server', '--extra', 'desktop',
@@ -188,11 +231,13 @@ if (-not $SkipSpeech) { $syncArgs += @('--extra', 'speech') }
 if ($LASTEXITCODE -ne 0) { Stop-Setup 'uv sync 실패 — 위 로그를 확인하세요 (대부분 MSVC/Rust 문제).' }
 & uv run jarvis --version
 Write-Ok 'uv sync 완료 (.venv)'
+} # end step 5
 
 # ---------------------------------------------------------------------------
 Write-Step '6/9 음성 인식 GPU 라이브러리 (cuBLAS / cuDNN 9)'
 # ---------------------------------------------------------------------------
-if ($SkipSpeech) {
+if (Test-Skip 6) {
+} elseif ($SkipSpeech) {
     Write-Info '건너뜀 (-SkipSpeech)'
 } else {
     # faster-whisper(CTranslate2 4.x)는 CUDA 12용 cuBLAS와 cuDNN 9 DLL이 PATH에 있어야
@@ -214,13 +259,24 @@ from faster_whisper import WhisperModel
 import numpy as np
 m = WhisperModel("tiny", device="cuda", compute_type="int8_float16")
 list(m.transcribe(np.zeros(16000, dtype=np.float32), language="ko")[0])
-print("faster-whisper CUDA OK")
+print("FASTER_WHISPER_CUDA_OK", flush=True)
+# Windows에서 CTranslate2 CUDA 객체 정리 중 프로세스가 비정상 종료 코드로 끝나는
+# 경우가 있어, 결과를 찍은 뒤 정리 단계를 건너뛰고 바로 종료합니다.
+import os; os._exit(0)
 '@
         # PowerShell 5.1은 네이티브 인자 안의 큰따옴표를 깨뜨리므로 파일로 실행
         $probeFile = Join-Path $env:TEMP 'openjarvis-whisper-probe.py'
         [IO.File]::WriteAllText($probeFile, $probe, (New-Object Text.UTF8Encoding $false))
-        & uv run python $probeFile
-        if ($LASTEXITCODE -ne 0) {
+        $env:HF_HUB_DISABLE_SYMLINKS_WARNING = '1'
+        # 종료 코드가 아니라 출력된 표시 문자열로 성공을 판단합니다.
+        # (stderr 를 리디렉션하면 PS 5.1 + ErrorAction Stop 에서 예외가 나므로 잠시 Continue)
+        $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+        $probeOut = & uv run python $probeFile 2>&1 | ForEach-Object { "$_" }
+        $ErrorActionPreference = $eap
+        if (($probeOut -join "`n") -match 'FASTER_WHISPER_CUDA_OK') {
+            Write-Ok 'faster-whisper GPU(CUDA) 동작 확인'
+        } else {
+            $probeOut | Select-Object -Last 15 | ForEach-Object { Write-Host "    $_" }
             Write-Warn2 'faster-whisper GPU 테스트 실패 — config에서 speech.device = "cpu" 로 쓰세요 (가이드의 문제 해결 참고).'
         }
     } else {
@@ -231,11 +287,20 @@ print("faster-whisper CUDA OK")
 # ---------------------------------------------------------------------------
 Write-Step '7/9 프런트엔드 (npm install)'
 # ---------------------------------------------------------------------------
-if ($SkipFrontend) {
+if (Test-Skip 7) {
+} elseif ($SkipFrontend) {
     Write-Info '건너뜀 (-SkipFrontend)'
 } else {
     Push-Location (Join-Path $RepoDir 'frontend')
-    & npm install --no-audit --no-fund
+    # frontend/.npmrc 의 engine-strict=true 때문에 npm 이 11.19 미만이면 설치가 거부됩니다.
+    # Node 22에 딸린 npm 10.x 를 전역 교체(관리자 권한 필요)하는 대신, 맞는 npm 을 npx 로 실행합니다.
+    $npmVer = ConvertTo-Version (& npm --version)
+    if ($npmVer -ge $MinNpm -and $npmVer -lt [version]'13.0') {
+        & npm install --no-audit --no-fund
+    } else {
+        Write-Info "npm $npmVer → npm@$NpmPin 으로 설치 (npx, 전역 변경 없음)"
+        & npx --yes "npm@$NpmPin" install --no-audit --no-fund
+    }
     $npmExit = $LASTEXITCODE
     Pop-Location
     if ($npmExit -ne 0) { Write-Warn2 'npm install 실패 — frontend 폴더에서 다시 실행해 보세요.' } else { Write-Ok 'frontend 의존성 설치' }
@@ -244,7 +309,8 @@ if ($SkipFrontend) {
 # ---------------------------------------------------------------------------
 Write-Step "8/9 Ollama 모델 ($Model)"
 # ---------------------------------------------------------------------------
-if ($SkipModel) {
+if (Test-Skip 8) {
+} elseif ($SkipModel) {
     Write-Info '건너뜀 (-SkipModel)'
 } else {
     $up = $false
@@ -260,8 +326,16 @@ if ($SkipModel) {
     if (-not $up) {
         Write-Warn2 "Ollama 서버에 연결하지 못했습니다. 트레이의 Ollama를 실행한 뒤 'ollama pull $Model' 을 직접 실행하세요."
     } else {
-        & ollama pull $Model
-        if ($LASTEXITCODE -eq 0) { Write-Ok "$Model 다운로드 완료" } else { Write-Warn2 "ollama pull $Model 실패" }
+        # 네트워크가 끊기면 pull 이 중간에 실패합니다. 받은 부분은 이어받으므로 몇 번 재시도합니다.
+        $pulled = $false
+        foreach ($try in 1..5) {
+            & ollama pull $Model
+            if ($LASTEXITCODE -eq 0) { $pulled = $true; break }
+            Write-Warn2 "ollama pull 실패 ($try/5) — 10초 후 이어받기 재시도"
+            Start-Sleep -Seconds 10
+        }
+        if ($pulled) { Write-Ok "$Model 다운로드 완료" }
+        else { Write-Warn2 "ollama pull $Model 이 5번 모두 실패했습니다. 네트워크/방화벽/백신을 확인하고 'ollama pull $Model' 을 직접 실행하세요 (이어받기됨)." }
     }
 }
 
