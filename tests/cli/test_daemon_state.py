@@ -179,16 +179,18 @@ def test_other_launch_cannot_claim_live_pending_pid(state_dir, monkeypatch):
 
 def test_same_launch_cannot_replace_ready_server(state_dir, monkeypatch):
     monkeypatch.setattr(daemon_cmd, "_pid_alive", lambda pid: True)
+    monkeypatch.setattr(daemon_cmd, "_accepting_connections", lambda *a, **k: True)
     daemon_cmd._write_pid(4321, "127.0.0.1", 8899, launch_token="launch-a")
 
     with pytest.raises(RuntimeError, match="Another server is already registered"):
-        daemon_cmd._write_pid(9876, "127.0.0.1", 8899, launch_token="launch-a")
+        daemon_cmd._write_pid(9876, "127.0.0.1", 8900, launch_token="launch-a")
 
     assert daemon_cmd._read_pid_file() == 4321
 
 
 def test_other_launcher_cannot_replace_ready_server(state_dir, monkeypatch):
     monkeypatch.setattr(daemon_cmd, "_pid_alive", lambda pid: True)
+    monkeypatch.setattr(daemon_cmd, "_accepting_connections", lambda *a, **k: True)
     daemon_cmd._write_pid(9876, "127.0.0.1", 8899, launch_token="launch-a")
 
     with pytest.raises(RuntimeError, match="Another server is already registered"):

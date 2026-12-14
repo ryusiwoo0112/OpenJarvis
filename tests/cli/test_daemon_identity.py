@@ -251,6 +251,8 @@ def test_child_promotion_preserves_the_child_identity(linux_process):
 def test_non_linux_legacy_liveness_is_unchanged(linux_process, monkeypatch, platform):
     # The mocked lock must still use this test host's filesystem locking API.
     monkeypatch.setattr(daemon_cmd.sys, "platform", platform)
+    # Process details unavailable (e.g. access denied): keep the registration.
+    monkeypatch.setattr(daemon_cmd, "_portable_process_identity", lambda pid: None)
     linux_process["readable"] = False
     daemon_cmd._write_pid(4321, "127.0.0.1", 8899)
 

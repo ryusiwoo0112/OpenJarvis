@@ -73,9 +73,27 @@ def test_failed_bind_does_not_overwrite_an_existing_server(state_dir):
 def test_second_live_server_cannot_replace_registered_owner(state_dir, monkeypatch):
     daemon_cmd.record_server_state(999999, "127.0.0.1", 8899)
     monkeypatch.setattr(daemon_cmd, "_pid_alive", lambda pid: True)
+    monkeypatch.setattr(daemon_cmd, "_accepting_connections", lambda *a, **k: True)
 
     with pytest.raises(RuntimeError, match="already registered"):
         run_server(FastAPI(), host="127.0.0.1", port=0, log_level="error")
 
     assert daemon_cmd._read_state()["pid"] == 999999
     assert (state_dir / "server.pid").read_text() == "999999"
+
+
+def test_stale_registration_does_not_block_a_new_server(state_dir, monkeypatch):
+    # A killed server left its files; its PID now looks alive (reused, or
+    # unverifiable) but nothing serves its address any more.
+    daemon_cmd.record_server_state(999999, "127.0.0.1", 8899)
+    monkeypatch.setattr(daemon_cmd, "_pid_alive", lambda pid: pid == 999999)
+    observed = []
+
+    async def verify_running(self):
+        observed.append(daemon_cmd._read_state())
+
+    monkeypatch.setattr(DaemonServer, "main_loop", verify_running)
+    run_server(FastAPI(), host="127.0.0.1", port=0, log_level="error")
+
+    assert observed and observed[0]["pid"] != 999999
+    assert not (state_dir / "server.pid").exists()

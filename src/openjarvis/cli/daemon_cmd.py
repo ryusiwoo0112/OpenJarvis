@@ -6,6 +6,7 @@ import json
 import os
 import re
 import secrets
+import socket
 import subprocess
 import sys
 import time
@@ -55,12 +56,63 @@ def _linux_process_identity(pid: int) -> dict | None:
         return None
 
 
+def _portable_process_identity(pid: int) -> dict | None:
+    """Identify a process on Windows/macOS by its creation time.
+
+    Windows recycles PIDs quickly, so a bare PID left behind by a server that
+    was killed without cleanup (closed terminal, Ctrl+C in Git Bash, Task
+    Manager) soon names an unrelated process. Creation time tells them apart.
+    """
+    try:
+        import psutil
+
+        return {"pid": pid, "created_at": float(psutil.Process(pid).create_time())}
+    except Exception:  # noqa: BLE001 - unknown is handled conservatively
+        return None
+
+
+def _process_identity(pid: int) -> dict | None:
+    """Return the identity recorded next to the PID file on this platform."""
+    if sys.platform == "linux":
+        return _linux_process_identity(pid)
+    return _portable_process_identity(pid)
+
+
+def _process_argv(pid: int) -> list[str] | None:
+    """Return a process's command line, or ``None`` when it cannot be read."""
+    try:
+        import psutil
+
+        argv = psutil.Process(pid).cmdline()
+    except Exception:  # noqa: BLE001 - unknown is handled conservatively
+        return None
+    return [str(arg) for arg in argv] if isinstance(argv, list) else None
+
+
+def _same_portable_identity(current: dict, recorded: dict) -> bool:
+    # Creation times come from a float conversion; allow rounding noise but
+    # nothing near the time it takes Windows to hand a PID to a new process.
+    return (
+        current.get("pid") == recorded.get("pid")
+        and abs(current["created_at"] - recorded["created_at"]) < 0.5
+    )
+
+
 def _read_pid_identity() -> dict:
     """Read the optional Linux identity sidecar, preserving legacy PID files."""
     try:
         identity = json.loads(_PID_FILE.with_suffix(".identity.json").read_text())
     except (OSError, ValueError):
         return {}
+    if (
+        isinstance(identity, dict)
+        and type(identity.get("pid")) is int
+        and identity["pid"] > 0
+        and set(identity) == {"pid", "created_at"}
+        and type(identity["created_at"]) is float
+        and identity["created_at"] > 0
+    ):
+        return identity
     if (
         not isinstance(identity, dict)
         or type(identity.get("pid")) is not int
@@ -74,12 +126,18 @@ def _read_pid_identity() -> dict:
     return identity
 
 
+def _program_name(arg: str) -> str:
+    """Basename of a program path, accepting Windows separators on any host."""
+    name = re.split(r"[\\/]", arg)[-1]
+    return name.lower() if name.lower().endswith(".exe") else name
+
+
 def _legacy_cli_args(argv: list[str]) -> list[str] | None:
     """Find CLI arguments without treating script arguments as Python options."""
     entry_points = {"jarvis", "jarvis.exe"}
     if not argv:
         return None
-    executable = Path(argv[0]).name
+    executable = _program_name(argv[0])
     if executable in entry_points:
         return argv[1:]
     if not re.fullmatch(
@@ -122,7 +180,7 @@ def _legacy_cli_args(argv: list[str]) -> list[str] | None:
         index += 1
     # The first positional argument is the script. Never look beyond it for
     # -m: those tokens belong to that script, not the Python interpreter.
-    if index < len(argv) and Path(argv[index]).name in entry_points:
+    if index < len(argv) and _program_name(argv[index]) in entry_points:
         return argv[index + 1 :]
     return None
 
@@ -137,7 +195,11 @@ def _legacy_linux_daemon(pid: int) -> bool | None:
         arguments.pop()
     # Empty option values still occupy an argument; dropping them shifts the
     # execution boundary and can make a script's own -m look like Python's.
-    argv = [os.fsdecode(arg) for arg in arguments]
+    return _is_serve_command([os.fsdecode(arg) for arg in arguments])
+
+
+def _is_serve_command(argv: list[str]) -> bool:
+    """Whether *argv* runs ``jarvis serve`` (directly or via ``-m``)."""
     command = _legacy_cli_args(argv)
     if command is None:
         return False
@@ -155,7 +217,7 @@ def _registered_pid_alive(pid: int) -> bool:
     if not _pid_alive(pid):
         return False
     if sys.platform != "linux":
-        return True
+        return _portable_registered_pid_alive(pid)
     current = _linux_process_identity(pid)
     if current is None:
         # Restricted or unmounted procfs must not orphan a live daemon.
@@ -182,6 +244,88 @@ def _registered_pid_alive(pid: int) -> bool:
                 # make a verified live daemon inaccessible to status or stop.
                 pass
     return True
+
+
+def _portable_registered_pid_alive(pid: int) -> bool:
+    """Windows/macOS counterpart of the Linux identity check."""
+    current = _portable_process_identity(pid)
+    if current is None:
+        # Access denied or a racing exit: never orphan a possibly live daemon.
+        return True
+    recorded = _read_pid_identity()
+    if recorded.get("pid") == pid and "created_at" in recorded:
+        return _same_portable_identity(current, recorded)
+    # A registration without an identity (older versions) is only trusted
+    # when the process still looks like `jarvis serve`; otherwise the PID has
+    # been reused by something else and the registration is stale.
+    argv = _process_argv(pid)
+    if argv is None:
+        return True
+    if not _is_serve_command(argv):
+        return False
+    try:
+        secure_write_json(_PID_FILE.with_suffix(".identity.json"), current)
+    except OSError:
+        pass
+    return True
+
+
+def _connect_host(host: str) -> str:
+    if host in {"", "0.0.0.0"}:
+        return "127.0.0.1"
+    if host == "::":
+        return "::1"
+    return host
+
+
+def _accepting_connections(host: str, port: int, timeout: float = 1.0) -> bool:
+    """Whether something accepts TCP connections at *host*:*port*."""
+    try:
+        with socket.create_connection((_connect_host(host), port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def _registration_is_serving(
+    pid: int, new_host: str = "", new_port: int | None = None, *, new_ready=False
+) -> bool:
+    """Whether a live registered *pid* is still the server at its address.
+
+    A ready registration's server has bound its port. When it no longer
+    accepts connections there (it hung, or the PID could not be verified and
+    belongs to another program), it cannot be the running server, so it must
+    not block a new one. Pending registrations are still binding; trust them.
+    """
+    state = _read_state()
+    if state.get("pid") != pid or not state.get("ready", True) or not state["port"]:
+        return True
+    if (
+        new_ready
+        and new_port
+        and (new_host, new_port) == (state["host"], state["port"])
+    ):
+        # The caller already holds this exact address, so the old one cannot.
+        return False
+    return _accepting_connections(state["host"], state["port"])
+
+
+def _warn_stale(pid: int) -> None:
+    click.echo(
+        f"Removed a stale server registration (PID {pid}): that process is no "
+        "longer serving. Only the server PID/state files were affected.",
+        err=True,
+    )
+
+
+def _read_serving_pid_unlocked() -> int | None:
+    """Like `_read_pid_unlocked`, but also drop a registration that stopped serving."""
+    pid = _read_pid_unlocked()
+    if pid is not None and not _registration_is_serving(pid):
+        _clear_state_unlocked(pid)
+        _warn_stale(pid)
+        return None
+    return pid
 
 
 @contextmanager
@@ -288,8 +432,14 @@ def _write_pid_unlocked(
         return
     if existing is not None and existing != pid and _registered_pid_alive(existing):
         if not (ready and same_launch and current.get("ready") is False):
-            raise RuntimeError(f"Another server is already registered (PID {existing})")
-    identity = _linux_process_identity(pid)
+            if _registration_is_serving(existing, host, port, new_ready=ready):
+                raise RuntimeError(
+                    f"Another server is already registered (PID {existing}). "
+                    "Run 'jarvis stop' first, or 'jarvis status' to see it."
+                )
+            _clear_state_unlocked(existing)
+            _warn_stale(existing)
+    identity = _process_identity(pid)
     if identity is not None:
         secure_write_json(_PID_FILE.with_suffix(".identity.json"), identity)
     else:
@@ -386,7 +536,8 @@ def start(
     """Start the OpenJarvis server as a background daemon."""
     console = Console(stderr=True)
 
-    existing = _read_pid()
+    with _state_lock():
+        existing = _read_serving_pid_unlocked()
     if existing is not None:
         console.print(f"[yellow]Server already running (PID {existing}).[/yellow]")
         console.print("Use 'jarvis stop' to stop it first, or 'jarvis restart'.")
@@ -436,7 +587,7 @@ def start(
     # Serialize the final check, spawn, and pending registration. The server
     # waits on this same lock if it binds before its launcher finishes writing.
     with _state_lock():
-        existing = _read_pid_unlocked()
+        existing = _read_serving_pid_unlocked()
         if existing is None:
             with open(_LOG_FILE, "a") as log_fh:
                 proc = subprocess.Popen(
