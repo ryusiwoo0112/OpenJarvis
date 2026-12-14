@@ -1133,5 +1133,8 @@
   "Agent service unavailable": "에이전트 서비스에 연결할 수 없어요",
   "Chats": "대화",
   "needs_attention": "확인 필요",
-  "budget_exceeded": "예산 초과"
+  "budget_exceeded": "예산 초과",
+  "You": "나",
+  "Exit command center": "커맨드 센터 나가기",
+  "Command center (full screen)": "커맨드 센터 (전체 화면)"
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useAppStore } from '../../lib/store';
+import { getLocale } from '../../i18n';
 import { getBase, authHeaders, fetchManagedAgents, type ManagedAgent } from '../../lib/api';
 import type { CoreState } from '../../lib/hud';
 import { t } from '../../i18n';
@@ -162,8 +163,31 @@ export function HudSideLeft() {
 export function HudSideRight({ state }: { state: CoreState }) {
   return (
     <div className="hud-side hud-side-right">
+      <HudClockPanel />
       <HudAgentsPanel />
       <HudSessionPanel state={state} />
+    </div>
+  );
+}
+
+/** Large clock with date, in the user's chosen time zone. */
+export function HudClockPanel() {
+  const [now, setNow] = useState(() => new Date());
+  const timeZone = useAppStore((s) => s.settings.timeZone) || undefined;
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const locale = getLocale() === 'ko' ? 'ko-KR' : 'en-US';
+  const fmt = (o: Intl.DateTimeFormatOptions) => {
+    try { return now.toLocaleString(locale, { ...o, timeZone }); } catch { return now.toLocaleString(locale, o); }
+  };
+  const hm = fmt({ hour: '2-digit', minute: '2-digit', hour12: false });
+  const sec = fmt({ second: '2-digit' }).replace(/\D/g, '').padStart(2, '0');
+  return (
+    <div className="hud-bigclock" role="timer" aria-label={fmt({ dateStyle: 'full', timeStyle: 'medium' })}>
+      <div className="hud-bigclock-time hud-num">{hm}<span>{sec}</span></div>
+      <div className="hud-bigclock-date">{fmt({ year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'long' })}</div>
     </div>
   );
 }

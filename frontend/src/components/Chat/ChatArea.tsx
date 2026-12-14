@@ -9,8 +9,8 @@ import { stripThinkTags } from '../../lib/message-text';
 import { Sparkles, PanelRightOpen, PanelRightClose, Database, MessageSquare, X } from 'lucide-react';
 import { listConnectors } from '../../lib/connectors-api';
 import { t } from '../../i18n';
-import { useCoreState, useIsHud } from '../../lib/hud';
-import { HudCore, coreStateLabel } from '../Hud/HudCore';
+import { useIsHud } from '../../lib/hud';
+import { HudStage } from '../Hud/HudStage';
 import { HudHome } from '../Hud/HudHome';
 
 function getGreeting(): string {
@@ -28,7 +28,6 @@ export function ChatArea() {
   const toggleSystemPanel = useAppStore((s) => s.toggleSystemPanel);
   const navigate = useNavigate();
   const isHud = useIsHud();
-  const coreState = useCoreState();
   const listRef = useRef<HTMLDivElement>(null);
   const shouldAutoScroll = useRef(true);
   const wasStreaming = useRef(false);
@@ -142,12 +141,6 @@ export function ChatArea() {
     <div className="flex flex-col h-full">
       {/* Toggle bar */}
       <div className="flex items-center justify-end px-3 py-1.5 shrink-0">
-        {isHud && !isEmpty && (
-          <div className="hud-mini-core mr-auto">
-            <HudCore state={coreState} size={48} showLabel={false} />
-            <span className="hud-mini-core-label">{coreStateLabel(coreState)}</span>
-          </div>
-        )}
         <button
           onClick={toggleSystemPanel}
           className="p-1.5 rounded-md transition-colors cursor-pointer"
@@ -187,6 +180,7 @@ export function ChatArea() {
           </button>
         </div>
       )}
+      {isHud && !isEmpty && <HudStage />}
       <div
         ref={listRef}
         onScroll={handleScroll}

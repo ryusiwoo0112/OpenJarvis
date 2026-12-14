@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Maximize2, Minimize2 } from 'lucide-react';
 import { useAppStore } from '../../lib/store';
 import { useCoreState } from '../../lib/hud';
 import { getLocale, t } from '../../i18n';
@@ -35,6 +36,23 @@ export function HudTopBar({ apiReachable }: { apiReachable: boolean | null }) {
     time = now.toLocaleTimeString();
     date = now.toLocaleDateString();
   }
+
+  const [fullscreen, setFullscreen] = useState(() => typeof document !== 'undefined' && !!document.fullscreenElement);
+  useEffect(() => {
+    const on = () => setFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', on);
+    return () => document.removeEventListener('fullscreenchange', on);
+  }, []);
+  // Command-center mode: full screen with the chat list tucked away.
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+      useAppStore.getState().setSidebarOpen(true);
+    } else {
+      useAppStore.getState().setSidebarOpen(false);
+      void document.documentElement.requestFullscreen?.().catch(() => {});
+    }
+  };
 
   const link = apiReachable === false ? 'offline' : apiReachable === null ? 'checking' : 'online';
   const model = selectedModel || serverInfo?.model || t('No model');
@@ -76,6 +94,16 @@ export function HudTopBar({ apiReachable }: { apiReachable: boolean | null }) {
       <div className="hud-topbar-clock">
         <span className="hud-topbar-dim">{date}</span>
         <time className="hud-num hud-clock" dateTime={now.toISOString()}>{time}</time>
+        <button
+          type="button"
+          className="hud-topbar-btn"
+          onClick={toggleFullscreen}
+          aria-pressed={fullscreen}
+          title={fullscreen ? t('Exit command center') : t('Command center (full screen)')}
+          aria-label={fullscreen ? t('Exit command center') : t('Command center (full screen)')}
+        >
+          {fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+        </button>
       </div>
     </header>
   );
