@@ -87,7 +87,9 @@ class TestDaemonCommands:
 
     def test_start_already_running(self) -> None:
         """``jarvis start`` exits with error when a server is already running."""
-        with patch("openjarvis.cli.daemon_cmd._read_pid", return_value=42):
+        with patch(
+            "openjarvis.cli.daemon_cmd._read_serving_pid_unlocked", return_value=42
+        ):
             result = CliRunner().invoke(cli, ["start"])
         assert result.exit_code != 0
         assert "already running" in result.output
