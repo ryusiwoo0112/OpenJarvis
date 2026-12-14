@@ -136,7 +136,7 @@ export function MessageBubble({ message, isLive = false }: Props) {
       <div className="flex justify-end mb-4">
         <div
           dir="auto"
-          className="max-w-[85%] px-4 py-2.5 text-sm leading-relaxed"
+          className="msg-user max-w-[85%] px-4 py-2.5 text-sm leading-relaxed"
           style={{
             background: 'var(--color-user-bubble)',
             color: 'var(--color-user-bubble-text)',
@@ -152,7 +152,7 @@ export function MessageBubble({ message, isLive = false }: Props) {
   }
 
   return (
-    <div className="group mb-6">
+    <div className="msg-assistant group mb-6">
       {/* Deep Research timeline (steps + status) */}
       {(message.isResearch || (message.researchTraces && message.researchTraces.length > 0)) && (
         <ResearchTimeline

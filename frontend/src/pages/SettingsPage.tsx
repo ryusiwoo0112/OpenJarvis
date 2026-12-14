@@ -9,6 +9,7 @@ import {
   Sun,
   Moon,
   Monitor,
+  ScanFace,
   Download,
   Upload,
   Trash2,
@@ -285,6 +286,7 @@ const themeOptions: { value: ThemeMode; label: string; icon: typeof Sun }[] = [
   { value: 'light', label: t('Light'), icon: Sun },
   { value: 'dark', label: t('Dark'), icon: Moon },
   { value: 'system', label: t('System'), icon: Monitor },
+  { value: 'hud', label: t('HUD'), icon: ScanFace },
 ];
 
 export function SettingsPage() {

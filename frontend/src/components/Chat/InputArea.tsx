@@ -13,6 +13,7 @@ import {
 } from '../../lib/chat-telemetry';
 import { MicButton } from './MicButton';
 import { useSpeech } from '../../hooks/useSpeech';
+import { HUD_MIC_EVENT, HUD_PREFILL_EVENT } from '../../lib/hud';
 import type {
   ChatMessage,
   MessageTelemetry,
@@ -156,6 +157,33 @@ export function InputArea() {
       await startRecording();
     }
   }, [speechState, startRecording, stopRecording]);
+
+  // The HUD's voice core and quick commands drive this input from outside.
+  const micClickRef = useRef(handleMicClick);
+  micClickRef.current = handleMicClick;
+  const micDisabledRef = useRef(micDisabled);
+  micDisabledRef.current = micDisabled;
+  useEffect(() => {
+    const onPrefill = (e: Event) => {
+      const text = (e as CustomEvent<string>).detail;
+      if (typeof text !== 'string') return;
+      setInput(text);
+      requestAnimationFrame(() => textareaRef.current?.focus());
+    };
+    const onMic = () => {
+      if (micDisabledRef.current) {
+        toast.info(t('Turn on voice input in Settings to talk to OpenJarvis.'));
+        return;
+      }
+      void micClickRef.current();
+    };
+    window.addEventListener(HUD_PREFILL_EVENT, onPrefill);
+    window.addEventListener(HUD_MIC_EVENT, onMic);
+    return () => {
+      window.removeEventListener(HUD_PREFILL_EVENT, onPrefill);
+      window.removeEventListener(HUD_MIC_EVENT, onMic);
+    };
+  }, []);
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -589,7 +617,7 @@ export function InputArea() {
         )}
       </div>
       <div
-        className="flex items-center gap-2 rounded-2xl px-4 py-3 transition-shadow"
+        className="hud-input flex items-center gap-2 rounded-2xl px-4 py-3 transition-shadow"
         style={{
           background: 'var(--color-input-bg)',
           border: '1px solid var(--color-input-border)',

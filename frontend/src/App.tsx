@@ -51,8 +51,9 @@ export default function App() {
   // Apply theme class to <html>
   useEffect(() => {
     const root = document.documentElement;
-    root.classList.remove('dark', 'light');
+    root.classList.remove('dark', 'light', 'hud');
     if (settings.theme === 'dark') root.classList.add('dark');
+    else if (settings.theme === 'hud') root.classList.add('dark', 'hud');
     else if (settings.theme === 'light') root.classList.add('light');
   }, [settings.theme]);
 
